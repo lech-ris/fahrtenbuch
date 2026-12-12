@@ -163,9 +163,12 @@ h2{font-size:16px;margin:22px 0 4px}
   <p class="mut">Jeder gespeicherte Eintrag geht als Nachricht an deinen Bot-Chat. Token und Chat-ID bleiben nur auf diesem Handy.</p>
   <label for="sTok">Bot-Token</label><input id="sTok" autocomplete="off" placeholder="123456:ABC...">
   <label for="sChat">Chat-ID</label><input id="sChat" autocomplete="off" inputmode="numeric" placeholder="z. B. 123456789">
-  <label class="chk"><input type="checkbox" id="sAuto" checked> Automatisch senden</label>
+  <h2>Google Tabelle</h2>
+  <p class="mut">Jeder Eintrag wird zusätzlich als Zeile in deine Google Tabelle geschrieben. Einrichtung siehe Anleitung.</p>
+  <label for="sGs">Web-App-URL (Apps Script)</label><input id="sGs" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec">
+  <label class="chk"><input type="checkbox" id="sAuto" checked> Automatisch senden (Telegram und Tabelle)</label>
   <label class="chk"><input type="checkbox" id="sGps" checked> GPS beim Start und Ende automatisch</label>
-  <div class="row" style="margin-top:12px"><button class="sm" id="sTest">Testnachricht</button><button class="sm" id="sResend">Offene senden</button></div>
+  <div class="row" style="margin-top:12px"><button class="sm" id="sTest">Test Telegram</button><button class="sm" id="sGsTest">Test Tabelle</button><button class="sm" id="sResend">Offene senden</button></div>
   <div class="mut" id="sOut" style="margin-top:8px"></div>
   <button class="btn" id="sSave">Speichern</button>
   <h2>Daten</h2>
@@ -202,7 +205,6 @@ const kvGet=k=>new Promise(r=>{const q=db.transaction('kv').objectStore('kv').ge
 const kvSet=(k,v)=>tx('kv','readwrite',t=>t.objectStore('kv').put(v,k));
 const kvDel=k=>tx('kv','readwrite',t=>t.objectStore('kv').delete(k));
 const allLog=()=>new Promise(r=>{const q=db.transaction('log').objectStore('log').getAll();q.onsuccess=()=>r(q.result||[])});
-const allOutbox=()=>new Promise(r=>{const q=db.transaction('outbox').objectStore('outbox').getAllKeys();q.onsuccess=()=>r(q.result||[])});
 
 /* ---------- Append-only log with hash chain ---------- */
 const canon=o=>JSON.stringify(o,Object.keys(o).sort());
@@ -218,7 +220,7 @@ async function append(rec){
   rec.prev=last?last.hash:'0';
   const {hash,...body}=rec;
   rec.hash=await sha(deepCanon(body));
-  await tx(['log','outbox'],'readwrite',t=>{t.objectStore('log').add(rec);t.objectStore('outbox').put(1,rec.seq)});
+  await tx(['log','outbox'],'readwrite',t=>{t.objectStore('log').add(rec);t.objectStore('outbox').put({tg:1,gs:1},rec.seq)});
   LOG.push(rec);try{checkBk()}catch(e){}
   return rec;
 }
@@ -300,18 +302,43 @@ async function tgSend(text){
   const j=await r.json().catch(()=>({}));
   if(!j.ok)throw new Error(j.description||('HTTP '+r.status));
 }
+/* ---------- Google Tabelle ---------- */
+function rowOf(r){
+  const d=r.d||{},o={Nr:r.seq,Erfasst:fmtDT(r.at),Typ:'',Art:'',Start:'',Ende:'',Fahrzeug:d.veh||'',kmStart:'',kmEnde:'',km:'',Startort:'',Zielort:'',Zweck:'',Mitfahrer:'',Liter:'',Betrag:'',Notiz:'',BezugNr:'',Grund:'',Hash:r.hash,id:r.id};
+  if(r.t==='trip')Object.assign(o,{Typ:'Fahrt',Art:d.k==='B'?'betrieblich':'privat',Start:fmtDT(d.tStart),Ende:fmtDT(d.tEnd),kmStart:d.kmStart,kmEnde:d.kmEnd,km:d.kmEnd-d.kmStart,Startort:d.from?.txt||'',Zielort:d.to?.txt||'',Zweck:d.purpose||'',Mitfahrer:d.pax||0,Notiz:d.note||''});
+  else if(r.t==='exp')Object.assign(o,{Typ:d.type,Start:fmtD(d.date),kmStart:d.km??'',Liter:d.lit??'',Betrag:d.amt??'',Notiz:d.what||''});
+  else if(r.t==='fix'){const ref=LOG.find(x=>x.id===r.ref);Object.assign(o,{Typ:r.storno?'Storno':'Korrektur',BezugNr:ref?ref.seq:'',Grund:r.reason,Fahrzeug:'',Notiz:r.storno?'':Object.entries(r.d).map(([k,v])=>`${LBL[k]||k}: ${v&&typeof v==='object'?v.txt:v}`).join('; ')})}
+  else if(r.t==='test')o.Typ='Test';
+  return o;
+}
+async function gsSend(r){
+  if(!S.gs)throw new Error('Keine Tabellen-URL');
+  const body=JSON.stringify(rowOf(r));
+  try{const res=await fetch(S.gs,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body});const t=await res.text();if(!/^(ok|dup)/.test(t))throw new Error('Antwort: '+t.slice(0,80));}
+  catch(e){if(e.name==='TypeError'){await fetch(S.gs,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body});return}throw e}
+}
+/* ---------- Outbox (Telegram + Tabelle) ---------- */
+const obAll=()=>new Promise(res=>{const out=[];const q=db.transaction('outbox').objectStore('outbox').openCursor();q.onsuccess=()=>{const c=q.result;if(c){out.push([c.key,c.value]);c.continue()}else res(out)};q.onerror=()=>res(out)});
+const norm=v=>(v&&typeof v==='object')?v:{tg:1,gs:1};
+const tgOn=()=>!!(S.tok&&S.chat),gsOn=()=>!!S.gs;
 let flushing=false;
 async function flush(force){
-  if(flushing||(!S.auto&&!force)||!S.tok||!S.chat||!navigator.onLine)return 0;
-  flushing=true;let n=0;
+  if(flushing||(!S.auto&&!force)||!(tgOn()||gsOn())||!navigator.onLine)return 0;
+  flushing=true;let n=0,err='';
   try{
-    const keys=(await allOutbox()).sort((a,b)=>a-b);
-    for(const seq of keys){const r=LOG.find(x=>x.seq===seq);if(!r)continue;
-      await tgSend(msgOf(r));await tx('outbox','readwrite',t=>t.objectStore('outbox').delete(seq));n++}
-  }catch(e){if(force)$('sOut').textContent='Fehler: '+e.message}
+    const items=(await obAll()).sort((a,b)=>a[0]-b[0]);
+    for(const [seq,v0] of items){const r=LOG.find(x=>x.seq===seq);if(!r)continue;const v={...norm(v0)};
+      if(v.tg&&tgOn()){try{await tgSend(msgOf(r));v.tg=0}catch(e){err='Telegram: '+e.message}}
+      if(v.gs&&gsOn()){try{await gsSend(r);v.gs=0}catch(e){err='Tabelle: '+e.message}}
+      await tx('outbox','readwrite',t=>{const st=t.objectStore('outbox');(v.tg||v.gs)?st.put(v,seq):st.delete(seq)});
+      if(!v.tg&&!v.gs)n++;
+      if(err)break;
+    }
+  }catch(e){err=e.message}
+  if(err&&force)$('sOut').textContent='Fehler: '+err;
   flushing=false;updDot();return n;
 }
-async function updDot(){const n=(await allOutbox()).length;$('ttl').innerHTML='Fahrtenbuch'+(n&&S.tok?`<span class="dot" title="${n} nicht gesendet"></span>`:'')}
+async function updDot(){const n=(await obAll()).filter(([k,v])=>{v=norm(v);return (v.tg&&tgOn())||(v.gs&&gsOn())}).length;$('ttl').innerHTML='Fahrtenbuch'+(n?`<span class="dot" title="${n} nicht gesendet"></span>`:'')}
 
 /* ---------- Views ---------- */
 const VIEWS=['vTrip','vFuel','vList','vEdit','vSet','vYear'];
@@ -518,10 +545,11 @@ $('yrCsv').onclick=()=>{
 };
 
 /* ---------- Settings ---------- */
-function initSet(){$('sVeh').value=S.veh;$('sTok').value=S.tok;$('sChat').value=S.chat;$('sAuto').checked=S.auto;$('sGps').checked=S.gps;$('sOut').textContent='';$('dOut').textContent=`${LOG.length} Protokolleinträge gespeichert. Letztes Backup: ${S.lastBk?fmtDT(new Date(S.lastBk).toISOString()):'noch keines'}.`}
-function readSet(){S.veh=$('sVeh').value.trim();S.tok=$('sTok').value.trim();S.chat=$('sChat').value.trim();S.auto=$('sAuto').checked;S.gps=$('sGps').checked}
+function initSet(){$('sGs').value=S.gs||'';$('sVeh').value=S.veh;$('sTok').value=S.tok;$('sChat').value=S.chat;$('sAuto').checked=S.auto;$('sGps').checked=S.gps;$('sOut').textContent='';$('dOut').textContent=`${LOG.length} Protokolleinträge gespeichert. Letztes Backup: ${S.lastBk?fmtDT(new Date(S.lastBk).toISOString()):'noch keines'}.`}
+function readSet(){S.gs=$('sGs').value.trim();S.veh=$('sVeh').value.trim();S.tok=$('sTok').value.trim();S.chat=$('sChat').value.trim();S.auto=$('sAuto').checked;S.gps=$('sGps').checked}
 $('sSave').onclick=async()=>{readSet();await kvSet('settings',S);toast('Gespeichert');flush();show('vTrip')};
 $('sTest').onclick=async()=>{readSet();$('sOut').textContent='Sende …';try{await tgSend('Fahrtenbuch verbunden. #fahrtenbuch');$('sOut').textContent='Testnachricht gesendet.'}catch(e){$('sOut').textContent='Fehler: '+e.message}};
+$('sGsTest').onclick=async()=>{readSet();if(!/^https:\/\/script\.google\.com\//.test(S.gs)){$('sOut').textContent='URL muss mit https://script.google.com/ beginnen.';return}$('sOut').textContent='Sende …';try{await gsSend({seq:0,at:new Date().toISOString(),t:'test',d:{veh:'Test'},hash:'test',id:'test'});$('sOut').textContent='Testzeile gesendet. Bitte in der Tabelle prüfen (Blatt Protokoll).'}catch(e){$('sOut').textContent='Fehler: '+e.message}};
 $('sResend').onclick=async()=>{readSet();await kvSet('settings',S);const n=await flush(true);$('sOut').textContent=n?`${n} Einträge gesendet.`:($('sOut').textContent||'Nichts offen.')};
 const bkJson=()=>JSON.stringify({app:'fahrtenbuch',v:1,veh:S.veh,log:LOG},null,1);
 const bkName=()=>`fahrtenbuch_backup_${localD(new Date())}.json`;
