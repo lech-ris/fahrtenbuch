@@ -96,6 +96,7 @@ h2{font-size:16px;margin:22px 0 4px}
     <div class="row"><input id="from" placeholder="Ort"><button class="sm nw" data-gps="from">GPS</button></div>
     <div id="fTo"><label for="to">Zielort</label>
     <div class="row"><input id="to" placeholder="Ort"><button class="sm nw" data-gps="to">GPS</button></div></div>
+    <label for="pax">Mitfahrer (betrieblich, Anzahl)</label><input id="pax" inputmode="numeric" pattern="[0-9]*" placeholder="0">
     <label for="note">Notiz</label><textarea id="note"></textarea>
   </details>
   <div class="err" id="err"></div>
@@ -125,8 +126,19 @@ h2{font-size:16px;margin:22px 0 4px}
 <main id="vList" class="hide">
   <div class="sum" id="sum"></div>
   <div class="list" id="list"></div>
-  <button class="btn sec" id="csvBtn">CSV exportieren</button>
+  <button class="btn sec" id="yearBtn">Jahresauswertung</button>
+  <button class="btn sec" id="csvBtn" style="margin-top:8px">CSV exportieren (alles)</button>
   <button class="btn ghost" data-back>Zurück</button>
+</main>
+
+<!-- Jahresauswertung -->
+<main id="vYear" class="hide">
+  <h2>Jahresauswertung</h2>
+  <label for="yr">Jahr</label><select id="yr"></select>
+  <div id="yrOut"></div>
+  <p class="mut">Kilometergeld 0,50 €/km, Zuschlag 0,15 €/km je betrieblich mitgenommener Person, höchstens 30.000 km pro Jahr. Gilt nur, solange das Auto im Privatvermögen ist (betrieblicher Anteil höchstens 50 %). Bitte mit der Steuerberatung abstimmen.</p>
+  <button class="btn" id="yrCsv">CSV für Steuerberatung</button>
+  <button class="btn ghost" data-back="vList">Zurück</button>
 </main>
 
 <!-- Detail / Korrektur -->
@@ -268,7 +280,7 @@ function msgOf(r){
   if(r.t==='trip'){
     const k=d.k==='B'?'betrieblich':'privat';
     const t=[fmtDT(d.tStart),d.tEnd?fmtDT(d.tEnd).slice(11):''].filter(Boolean).join(' bis ');
-    return [`Fahrt ${k}`,t,(d.from?.txt||d.to?.txt)?`${d.from?.txt||'?'} -> ${d.to?.txt||'?'}`:'',`km ${fmtKm(d.kmStart)} bis ${fmtKm(d.kmEnd)} = ${fmtKm(d.kmEnd-d.kmStart)} km`,d.purpose?`Zweck: ${d.purpose}`:'',`Fahrzeug: ${d.veh}`,d.note?`Notiz: ${d.note}`:'',`#fahrtenbuch #${k}`].filter(Boolean).join('\n');
+    return [`Fahrt ${k}`,t,(d.from?.txt||d.to?.txt)?`${d.from?.txt||'?'} -> ${d.to?.txt||'?'}`:'',`km ${fmtKm(d.kmStart)} bis ${fmtKm(d.kmEnd)} = ${fmtKm(d.kmEnd-d.kmStart)} km`,d.purpose?`Zweck: ${d.purpose}`:'',d.pax?`Mitfahrer: ${d.pax}`:'',`Fahrzeug: ${d.veh}`,d.note?`Notiz: ${d.note}`:'',`#fahrtenbuch #${k}`].filter(Boolean).join('\n');
   }
   if(r.t==='exp'){
     return [`${d.type}: ${d.amt!=null?d.amt.toFixed(2).replace('.',',')+' €':''}${d.lit!=null?' / '+String(d.lit).replace('.',',')+' l':''}`,`${fmtD(d.date)}${d.km!=null?' bei km '+fmtKm(d.km):''}`,d.what?d.what:'',`Fahrzeug: ${d.veh}`,`#fahrtenbuch #${d.type==='Tanken'?'tanken':'ausgabe'}`].filter(Boolean).join('\n');
@@ -300,9 +312,9 @@ async function flush(force){
 async function updDot(){const n=(await allOutbox()).length;$('ttl').innerHTML='Fahrtenbuch'+(n&&S.tok?`<span class="dot" title="${n} nicht gesendet"></span>`:'')}
 
 /* ---------- Views ---------- */
-const VIEWS=['vTrip','vFuel','vList','vEdit','vSet'];
-function show(v){VIEWS.forEach(x=>$(x).classList.toggle('hide',x!==v));$('nFuel').classList.toggle('on',v==='vFuel');$('nList').classList.toggle('on',v==='vList'||v==='vEdit');$('nSet').classList.toggle('on',v==='vSet');scrollTo(0,0);
-  if(v==='vList')renderList();if(v==='vFuel')initFuel();if(v==='vSet')initSet();if(v==='vTrip')renderTrip()}
+const VIEWS=['vTrip','vFuel','vList','vEdit','vSet','vYear'];
+function show(v){VIEWS.forEach(x=>$(x).classList.toggle('hide',x!==v));$('nFuel').classList.toggle('on',v==='vFuel');$('nList').classList.toggle('on',v==='vList'||v==='vEdit'||v==='vYear');$('nSet').classList.toggle('on',v==='vSet');scrollTo(0,0);
+  if(v==='vList')renderList();if(v==='vFuel')initFuel();if(v==='vSet')initSet();if(v==='vYear')initYear();if(v==='vTrip')renderTrip()}
 document.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>show(b.dataset.back||'vTrip'));
 $('nFuel').onclick=()=>show('vFuel');$('nList').onclick=()=>show('vList');$('nSet').onclick=()=>show('vSet');
 
@@ -318,9 +330,9 @@ function updDiff(){const a=num($('kmStart').value),b=num($('kmEnd').value);$('di
 $('kmStart').oninput=updDiff;$('kmEnd').oninput=updDiff;
 document.querySelectorAll('[data-now]').forEach(b=>b.onclick=()=>{$(b.dataset.now).value=localDT(new Date());if(OPEN)saveOpen()});
 document.querySelectorAll('[data-gps]').forEach(b=>b.onclick=async()=>{await fillGps(b.dataset.gps);if(OPEN)saveOpen()});
-['purpose','note','tStart','from'].forEach(id=>$(id).addEventListener('change',()=>{if(OPEN)saveOpen()}));
+['purpose','note','pax','tStart','from'].forEach(id=>$(id).addEventListener('change',()=>{if(OPEN)saveOpen()}));
 
-function clearForm(){['kmEnd','purpose','note','tStart','tEnd'].forEach(i=>$(i).value='');setLoc('from',null);setLoc('to',null);$('err').textContent='';$('more').open=false}
+function clearForm(){['kmEnd','purpose','note','pax','tStart','tEnd'].forEach(i=>$(i).value='');setLoc('from',null);setLoc('to',null);$('err').textContent='';$('more').open=false}
 function renderTrip(){
   const m=F.mode;
   $('runBox').classList.toggle('hide',m!=='run');
@@ -336,8 +348,8 @@ function renderTrip(){
   $('purpList').innerHTML=S.purps.map(o=>`<option value="${esc(o)}">`).join('');
   updDiff();
 }
-function saveOpen(){if(!OPEN)return;OPEN.purpose=$('purpose').value.trim();OPEN.note=$('note').value.trim();OPEN.tStart=$('tStart').value;OPEN.from=locOf('from');kvSet('open',OPEN)}
-function restoreOpen(){const o=OPEN;F.mode='run';$('kmStart').value=o.kmStart;$('purpose').value=o.purpose||'';$('note').value=o.note||'';$('tStart').value=o.tStart||'';setLoc('from',o.from)}
+function saveOpen(){if(!OPEN)return;OPEN.pax=num($('pax').value)||0;OPEN.purpose=$('purpose').value.trim();OPEN.note=$('note').value.trim();OPEN.tStart=$('tStart').value;OPEN.from=locOf('from');kvSet('open',OPEN)}
+function restoreOpen(){const o=OPEN;F.mode='run';$('kmStart').value=o.kmStart;$('purpose').value=o.purpose||'';$('note').value=o.note||'';$('pax').value=o.pax||'';$('tStart').value=o.tStart||'';setLoc('from',o.from)}
 
 $('go').onclick=async()=>{
   $('err').textContent='';
@@ -348,7 +360,7 @@ $('go').onclick=async()=>{
     if(F.other&&!veh)return err('Anderes Fahrzeug eintragen');
     const lk=lastKm(veh);
     if(lk!=null&&km<lk)return err(`km Start liegt unter dem letzten Stand (${fmtKm(lk)})`);
-    OPEN={k:F.k,veh,other:F.other,kmStart:km,purpose:$('purpose').value.trim(),note:$('note').value.trim(),tStart:$('tStart').value||localDT(new Date()),from:locOf('from')};
+    OPEN={k:F.k,veh,other:F.other,kmStart:km,purpose:$('purpose').value.trim(),note:$('note').value.trim(),pax:num($('pax').value)||0,tStart:$('tStart').value||localDT(new Date()),from:locOf('from')};
     $('tStart').value=OPEN.tStart;
     F.mode='run';await kvSet('open',OPEN);renderTrip();$('kmEnd').value='';
     if(lk!=null&&km>lk)toast(`Hinweis: ${fmtKm(km-lk)} km Lücke seit letztem Eintrag`);else toast('Fahrt gestartet');
@@ -357,7 +369,7 @@ $('go').onclick=async()=>{
   }
   // run or full: save
   const full=F.mode==='full';
-  const d={k:full?F.k:OPEN.k,veh:full?curVeh():OPEN.veh,kmStart:num($('kmStart').value),kmEnd:num($('kmEnd').value),purpose:$('purpose').value.trim(),tStart:$('tStart').value,tEnd:$('tEnd').value,from:locOf('from'),to:locOf('to'),note:$('note').value.trim()};
+  const d={k:full?F.k:OPEN.k,veh:full?curVeh():OPEN.veh,kmStart:num($('kmStart').value),kmEnd:num($('kmEnd').value),purpose:$('purpose').value.trim(),tStart:$('tStart').value,tEnd:$('tEnd').value,from:locOf('from'),to:locOf('to'),note:$('note').value.trim(),pax:num($('pax').value)||0};
   if(d.kmStart==null)return err('km Start fehlt');
   if(d.kmEnd==null)return err('km Ende eingeben'),$('kmEnd').focus();
   if(d.kmEnd<d.kmStart)return err('km Ende ist kleiner als km Start');
@@ -414,8 +426,8 @@ function renderList(){
 $('list').onclick=e=>{const it=e.target.closest('.it');if(it)openEdit(LISTV[+it.dataset.i])};
 
 /* ---------- Correction ---------- */
-const LBL={k:'Art',veh:'Fahrzeug',kmStart:'km Start',kmEnd:'km Ende',purpose:'Zweck',tStart:'Start',tEnd:'Ende',from:'Startort',to:'Zielort',note:'Notiz',type:'Typ',km:'km-Stand',lit:'Liter',amt:'Betrag €',date:'Datum',what:'Was'};
-const TRIPF=['k','kmStart','kmEnd','purpose','tStart','tEnd','from','to','veh','note'],EXPF=['km','lit','amt','date','what','veh'];
+const LBL={k:'Art',veh:'Fahrzeug',kmStart:'km Start',kmEnd:'km Ende',purpose:'Zweck',tStart:'Start',tEnd:'Ende',from:'Startort',to:'Zielort',note:'Notiz',pax:'Mitfahrer',type:'Typ',km:'km-Stand',lit:'Liter',amt:'Betrag €',date:'Datum',what:'Was'};
+const TRIPF=['k','kmStart','kmEnd','purpose','tStart','tEnd','from','to','veh','pax','note'],EXPF=['km','lit','amt','date','what','veh'];
 let ED=null;
 function openEdit(r){
   ED=r;show('vEdit');
@@ -423,7 +435,7 @@ function openEdit(r){
   $('edFields').innerHTML=fs.map(k=>{let v=r.d[k];if(v&&typeof v==='object')v=v.txt;
     if(k==='k')return `<label for="ed_k">Art</label><select id="ed_k"><option value="B"${v==='B'?' selected':''}>Betrieblich</option><option value="P"${v==='P'?' selected':''}>Privat</option></select>`;
     const ty=(k==='tStart'||k==='tEnd')?'datetime-local':k==='date'?'date':'text';
-    const im=['kmStart','kmEnd','km'].includes(k)?' inputmode="numeric"':['lit','amt'].includes(k)?' inputmode="decimal"':'';
+    const im=['kmStart','kmEnd','km','pax'].includes(k)?' inputmode="numeric"':['lit','amt'].includes(k)?' inputmode="decimal"':'';
     return `<label for="ed_${k}">${LBL[k]}</label><input id="ed_${k}" type="${ty}"${im} value="${esc(v??'')}">`}).join('');
   $('edReason').value='';$('edErr').textContent='';
   $('edSave').classList.toggle('hide',!!r.storno);$('edStorno').classList.toggle('hide',!!r.storno);
@@ -433,7 +445,7 @@ async function saveFix(storno){
   const reason=$('edReason').value.trim();if(!reason)return $('edErr').textContent='Grund angeben';
   const r=ED,fs=r.t==='trip'?TRIPF:EXPF,ch={};
   if(!storno){for(const k of fs){const raw=$('ed_'+k).value.trim();let v;
-      if(['kmStart','kmEnd','km'].includes(k))v=num(raw);else if(['lit','amt'].includes(k))v=dec(raw);else if(k==='from'||k==='to')v=raw;else v=raw;
+      if(['kmStart','kmEnd','km','pax'].includes(k))v=num(raw);else if(['lit','amt'].includes(k))v=dec(raw);else if(k==='from'||k==='to')v=raw;else v=raw;
       let o=r.d[k];if(o&&typeof o==='object')o=o.txt;if((o??'')!==(v??''))ch[k]=(k==='from'||k==='to')?{txt:v,lat:null,lon:null}:v}
     if(!Object.keys(ch).length)return $('edErr').textContent='Keine Änderung';
     const n={...r.d,...ch};if(r.t==='trip'){if(n.kmEnd<n.kmStart)return $('edErr').textContent='km Ende kleiner als Start';if(n.k==='B'&&!n.purpose)return $('edErr').textContent='Zweck ist Pflicht'}}
@@ -451,6 +463,56 @@ $('csvBtn').onclick=()=>{
     if(r.t==='trip')rows.push([i+1,'Fahrt',d.k==='B'?'betrieblich':'privat',fmtDT(d.tStart),fmtDT(d.tEnd),d.veh,d.kmStart,d.kmEnd,d.kmEnd-d.kmStart,d.from?.txt,d.to?.txt,d.purpose,d.note,'','',st,fmtDT(r.at),r.hash.slice(0,12)]);
     else rows.push([i+1,d.type,'',fmtD(d.date),'',d.veh,d.km??'','','','','',d.what,'',d.lit!=null?String(d.lit).replace('.',','):'',d.amt!=null?d.amt.toFixed(2).replace('.',','):'',st,fmtDT(r.at),r.hash.slice(0,12)])});
   download(`fahrtenbuch_${localD(new Date())}.csv`,'﻿'+rows.map(r=>r.map(csvC).join(';')).join('\r\n'),'text/csv;charset=utf-8');
+};
+
+/* ---------- Jahresauswertung ---------- */
+const KMG=0.5,PAXG=0.15,KMCAP=30000;
+const eur=n=>n.toLocaleString('de-AT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const tripYear=r=>(r.d.tStart||localD(new Date(r.at))).slice(0,4);
+function yearData(y){
+  const trips=view().filter(r=>r.t==='trip'&&!r.storno&&tripYear(r)===y);
+  const exps=view().filter(r=>r.t==='exp'&&!r.storno&&(r.d.date||'').startsWith(y));
+  const bus=trips.filter(r=>r.d.k==='B');
+  let bkm=0,pkm=0,okm=0,obkm=0,paxkm=0;
+  const byVeh={};
+  for(const r of trips){const km=r.d.kmEnd-r.d.kmStart;(byVeh[r.d.veh]=byVeh[r.d.veh]||{b:0,p:0})[r.d.k==='B'?'b':'p']+=km;
+    if(r.d.k==='B'){bkm+=km;paxkm+=km*(r.d.pax||0)}else pkm+=km;
+    if(r.d.veh===S.veh){okm+=km;if(r.d.k==='B')obkm+=km}}
+  const capKm=Math.min(bkm,KMCAP),f=bkm?capKm/bkm:1;
+  const kmg=capKm*KMG,paxg=paxkm*f*PAXG;
+  const share=okm?obkm/okm*100:0;
+  const expSum=exps.reduce((a,r)=>a+(r.d.amt||0),0),lit=exps.reduce((a,r)=>a+(r.d.lit||0),0);
+  return {trips,bus,exps,bkm,pkm,okm,obkm,share,kmg,paxg,capped:bkm>KMCAP,byVeh,expSum,lit};
+}
+function initYear(){
+  const ys=[...new Set([String(new Date().getFullYear()),...view().map(r=>r.t==='trip'?tripYear(r):(r.d.date||'').slice(0,4)).filter(Boolean)])].sort().reverse();
+  const cur=$('yr').value||ys[0];$('yr').innerHTML=ys.map(y=>`<option${y===cur?' selected':''}>${esc(y)}</option>`).join('');renderYear();
+}
+function renderYear(){
+  const y=$('yr').value,D=yearData(y);
+  const warn=D.share>50?'<p style="color:var(--bad);font-size:14px">Betrieblicher Anteil über 50 %: Das Auto wäre Betriebsvermögen, Kilometergeld dann nicht mehr anwendbar.</p>':'';
+  $('yrOut').innerHTML=`<div class="sum"><div><b>${eur(D.kmg+D.paxg)}</b><span>km-Geld gesamt</span></div><div><b>${fmtKm(D.bkm)}</b><span>km betrieblich</span></div><div><b>${Math.round(D.share)} %</b><span>betriebl. Anteil eigenes Auto</span></div></div>${warn}
+  <table style="width:100%;border-collapse:collapse;font-size:15px">${[
+   ['Betriebliche Fahrten',D.bus.length],['km betrieblich',fmtKm(D.bkm)+(D.capped?' (gedeckelt auf 30.000)':'')],['km privat',fmtKm(D.pkm)],
+   ['km-Geld 0,50 €/km',eur(D.kmg)],['Zuschlag Mitfahrer',eur(D.paxg)],['Eigenes Auto: km gesamt / betrieblich',`${fmtKm(D.okm)} / ${fmtKm(D.obkm)}`],
+   ...Object.entries(D.byVeh).filter(([v])=>v!==S.veh).map(([v,o])=>[`Anderes Fzg. ${v}: km betriebl. / privat`,`${fmtKm(o.b)} / ${fmtKm(o.p)}`]),
+   ['Ausgaben (Tanken, Sonstiges)',eur(D.expSum)],['Getankt',D.lit.toLocaleString('de-AT')+' l']
+  ].map(([a,b])=>`<tr style="border-bottom:1px solid var(--line)"><td style="padding:8px 0;color:var(--mut)">${esc(a)}</td><td style="padding:8px 0;text-align:right;font-weight:600">${esc(b)}</td></tr>`).join('')}</table>`;
+}
+$('yr').onchange=renderYear;
+$('yearBtn').onclick=()=>show('vYear');
+$('yrCsv').onclick=()=>{
+  const y=$('yr').value,D=yearData(y),f=D.capped?KMCAP/D.bkm:1;
+  const rows=[[`Fahrtenbuch ${y}, betriebliche Fahrten`],[],['Datum','Beginn','Ende','Fahrzeug','km Start','km Ende','km','Startort','Zielort','Zweck','Mitfahrer','km-Geld EUR','Zuschlag EUR','Status']];
+  const n2=v=>v.toFixed(2).replace('.',',');
+  for(const r of D.bus){const d=r.d,km=d.kmEnd-d.kmStart;rows.push([fmtD(d.tStart||localD(new Date(r.at))),fmtDT(d.tStart).slice(11),fmtDT(d.tEnd).slice(11),d.veh,d.kmStart,d.kmEnd,km,d.from?.txt,d.to?.txt,d.purpose,d.pax||0,n2(km*KMG*f),n2(km*(d.pax||0)*PAXG*f),r.hist.length?'korrigiert':''])}
+  rows.push([],['Zusammenfassung'],['km betrieblich',D.bkm],['km privat',D.pkm],['km-Geld gesamt EUR',n2(D.kmg)],['Zuschlag Mitfahrer EUR',n2(D.paxg)],['Summe EUR',n2(D.kmg+D.paxg)],
+    ['Eigenes Auto ('+S.veh+') km gesamt',D.okm],['Eigenes Auto km betrieblich',D.obkm],['Betrieblicher Anteil eigenes Auto %',D.share.toFixed(1).replace('.',',')],
+    ...Object.entries(D.byVeh).filter(([v])=>v!==S.veh).map(([v,o])=>['Anderes Fahrzeug '+v+' km betrieblich / privat',o.b+' / '+o.p]),
+    ['Ausgaben gesamt EUR',n2(D.expSum)],[],['Ausgaben'],['Datum','Typ','Fahrzeug','km-Stand','Liter','Betrag EUR','Was']);
+  for(const r of D.exps){const d=r.d;rows.push([fmtD(d.date),d.type,d.veh,d.km??'',d.lit!=null?String(d.lit).replace('.',','):'',d.amt!=null?n2(d.amt):'',d.what])}
+  rows.push([],['Hinweis: Kilometergeld 0,50 EUR/km, Zuschlag 0,15 EUR/km je Mitfahrer, max. 30.000 km/Jahr. Daten aus änderungsgeschütztem Protokoll (SHA-256-Kette), Korrekturen protokolliert.']);
+  download(`fahrtenbuch_${y}_steuerberatung.csv`,'\ufeff'+rows.map(r=>r.map(csvC).join(';')).join('\r\n'),'text/csv;charset=utf-8');
 };
 
 /* ---------- Settings ---------- */
