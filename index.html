@@ -403,6 +403,10 @@ function renderList(){
     if(r.t==='trip'&&(dt.startsWith(ym)||(!r.d.tStart&&localD(new Date(r.at)).startsWith(ym)))){r.d.k==='B'?b+=r.d.kmEnd-r.d.kmStart:p+=r.d.kmEnd-r.d.kmStart}
     if(r.t==='exp'&&(r.d.date||'').startsWith(ym))c+=r.d.amt||0}
   $('sum').innerHTML=`<div><b>${fmtKm(b)}</b><span>km betrieblich</span></div><div><b>${fmtKm(p)}</b><span>km privat</span></div><div><b>${c.toFixed(0)} €</b><span>Ausgaben</span></div>`;
+  const yr=String(now.getFullYear());let yb=0,yo=0,yob=0;
+  for(const r of LISTV){if(r.storno||r.t!=='trip')continue;const dt=r.d.tStart||localD(new Date(r.at));if(!dt.startsWith(yr))continue;const km=r.d.kmEnd-r.d.kmStart;
+    if(r.d.k==='B')yb+=km;if(r.d.veh===S.veh){yo+=km;if(r.d.k==='B')yob+=km}}
+  $('sum').innerHTML+=`<div><b>${(Math.min(yb,30000)*0.5).toLocaleString('de-AT',{maximumFractionDigits:0})} €</b><span>km-Geld ${yr} (0,50 €/km)</span></div><div><b>${yo?Math.round(yob/yo*100):0} %</b><span>betriebl. Anteil eigenes Auto</span></div><div><b>${fmtKm(yb)}</b><span>km betriebl. ${yr}</span></div>`;
   $('list').innerHTML=LISTV.length?LISTV.slice(0,200).map((r,i)=>{const d=r.d;
     if(r.t==='trip')return `<div class="it${r.storno?' x':''}" data-i="${i}"><div class="a"><span><span class="tag ${d.k}">${d.k==='B'?'B':'P'}</span>${fmtKm(d.kmEnd-d.kmStart)} km</span><span class="mut">${esc(fmtDT(d.tStart)||fmtDT(r.at))}</span></div><div class="b">${esc([d.purpose,(d.from?.txt||d.to?.txt)?`${d.from?.txt||'?'} → ${d.to?.txt||'?'}`:'',d.veh!==S.veh?d.veh:''].filter(Boolean).join(' · '))}${r.hist.length&&!r.storno?' · korrigiert':''}${r.storno?' · storniert':''}</div></div>`;
     return `<div class="it${r.storno?' x':''}" data-i="${i}"><div class="a"><span><span class="tag E">${d.type==='Tanken'?'T':'€'}</span>${d.amt!=null?d.amt.toFixed(2).replace('.',',')+' €':''}${d.lit!=null?' · '+String(d.lit).replace('.',',')+' l':''}</span><span class="mut">${esc(fmtD(d.date))}</span></div><div class="b">${esc([d.what,d.km!=null?'km '+fmtKm(d.km):''].filter(Boolean).join(' · '))}${r.hist.length&&!r.storno?' · korrigiert':''}</div></div>`}).join(''):'<p class="mut">Noch keine Einträge.</p>';
