@@ -190,7 +190,7 @@ const dec=v=>{const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));r
 const pad=n=>String(n).padStart(2,'0');
 const localDT=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const localD=d=>localDT(d).slice(0,10);
-const fmtDT=s=>{if(!s)return'';const d=new Date(s);return `${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const fmtDT=s=>{if(!s)return'';if(typeof s==='string'&&s.length===10)return fmtD(s);const d=new Date(s);return `${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
 const fmtD=s=>{if(!s)return'';const [y,m,d]=s.slice(0,10).split('-');return `${d}.${m}.${y}`};
 const fmtKm=n=>n==null?'':Number(n).toLocaleString('de-AT');
 const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600)};
@@ -283,7 +283,7 @@ function msgOf(r){
   const d=r.d;
   if(r.t==='trip'){
     const k=d.k==='B'?'betrieblich':'privat';
-    const t=[fmtDT(d.tStart),d.tEnd?fmtDT(d.tEnd).slice(11):''].filter(Boolean).join(' bis ');
+    const t=[fmtDT(d.tStart),d.tEnd?(d.tEnd.slice(0,10)===(d.tStart||'').slice(0,10)?fmtDT(d.tEnd).slice(11):fmtDT(d.tEnd)):''].filter(Boolean).join(' bis ');
     return [`Fahrt ${k}`,t,(d.from?.txt||d.to?.txt)?`${d.from?.txt||'?'} -> ${d.to?.txt||'?'}`:'',`km ${fmtKm(d.kmStart)} bis ${fmtKm(d.kmEnd)} = ${fmtKm(d.kmEnd-d.kmStart)} km`,d.purpose?`Zweck: ${d.purpose}`:'',d.pax?`Mitfahrer: ${d.pax}`:'',`Fahrzeug: ${d.veh}`,d.note?`Notiz: ${d.note}`:'',`#fahrtenbuch #${k}`].filter(Boolean).join('\n');
   }
   if(r.t==='exp'){
@@ -568,7 +568,7 @@ $('bkFile').onchange=async()=>{const f=$('bkFile').files[0];if(!f)return;
   try{const j=JSON.parse(await f.text());if(!Array.isArray(j.log))throw 0;
     if(LOG.length&&!(j.log.length>=LOG.length&&j.log[LOG.length-1]?.hash===LOG[LOG.length-1].hash)){$('dOut').textContent='Backup passt nicht zu den vorhandenen Daten. Nur auf leerem Gerät oder mit neuerem Backup derselben Kette möglich.';return}
     const add=j.log.slice(LOG.length);
-    await tx('log','readwrite',t=>add.forEach(r=>t.objectStore('log').add(r)));LOG=await allLog();
+    await tx(['log','outbox'],'readwrite',t=>add.forEach(r=>{t.objectStore('log').add(r);t.objectStore('outbox').put({tg:1,gs:1},r.seq)}));LOG=(await allLog()).sort((a,b)=>a.seq-b.seq);flush();updDot();checkBk();
     const bad=await verify();$('dOut').textContent=`${add.length} Einträge geladen. ${bad.length?'Achtung: Prüfung fehlerhaft bei Nr. '+bad.join(', '):'Prüfung ok.'}`;
   }catch(e){$('dOut').textContent='Datei ist kein gültiges Backup.'}
   $('bkFile').value='';
