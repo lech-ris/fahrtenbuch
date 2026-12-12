@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#141517">
+<title>Fahrtenbuch</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:dark;--bg:#141517;--card:#1e2023;--line:#2e3135;--ink:#eceef0;--mut:#9aa0a6;--acc:#ff4f00;--ok:#3ccf91;--bad:#ff6b6b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{max-width:560px;margin:0 auto;padding:0 16px 40px;overflow-x:clip}
+header{display:flex;align-items:center;gap:4px;padding:12px 0 8px;position:sticky;top:0;background:var(--bg);z-index:5}
+header h1{font-size:18px;font-weight:600;margin:0;flex:1}
+.ib{background:none;border:0;color:var(--ink);width:44px;height:44px;border-radius:12px;display:grid;place-items:center;cursor:pointer}
+.ib:active,.ib.on{background:var(--card)}
+.ib svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:14px;padding:4px;margin:8px 0 14px}
+.seg button{border:0;background:none;color:var(--mut);font:600 17px/1 inherit;padding:14px 0;border-radius:11px;cursor:pointer}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.seg.p button.on{background:#4a90e2;color:#fff}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+input,textarea,select{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+input.big{font-size:28px;font-weight:600;padding:10px 14px;letter-spacing:.5px}
+textarea{min-height:70px;resize:vertical}
+.row{display:flex;gap:8px;align-items:stretch}
+.row>*{flex:1}
+.row .nw{flex:none}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:18px;font:700 18px/1 inherit;cursor:pointer;background:var(--acc);color:#fff;margin-top:18px}
+.btn.sec{background:var(--card);color:var(--ink);font-weight:600;font-size:16px;padding:14px}
+.btn.ghost{background:none;color:var(--mut);font-weight:500;font-size:15px;padding:12px;margin-top:6px}
+.sm{border:1px solid var(--line);background:none;color:var(--ink);border-radius:10px;padding:0 12px;font:500 14px inherit;min-height:44px;cursor:pointer;white-space:nowrap}
+.veh{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--mut)}
+.veh b{color:var(--ink);font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.diff{font-size:15px;color:var(--mut);margin-top:6px;min-height:22px}
+.diff b{color:var(--ink);font-size:20px}
+.run{background:var(--card);border-radius:14px;padding:14px;margin:8px 0 4px;border-left:4px solid var(--acc)}
+.run.p{border-left-color:#4a90e2}
+.run .t{font-weight:600;font-size:17px}
+.run .s{color:var(--mut);font-size:14px;margin-top:2px}
+details{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+summary{color:var(--mut);font-size:15px;padding:10px 0;cursor:pointer;list-style:none}
+summary::before{content:"+ "}details[open] summary::before{content:"\2212  "}
+.err{color:var(--bad);font-size:14px;margin-top:8px;min-height:18px}
+.hide{display:none!important}
+.list .it{background:var(--card);border-radius:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+.it .a{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.it .b{color:var(--mut);font-size:14px;margin-top:2px;overflow-wrap:anywhere}
+.tag{font-size:12px;font-weight:600;padding:2px 7px;border-radius:6px;background:var(--line);color:var(--ink);margin-right:6px}
+.tag.B{background:var(--ink);color:var(--bg)}.tag.P{background:#4a90e2;color:#fff}.tag.E{background:#c58b00;color:#fff}
+.it.x{opacity:.45}.it.x .a span:first-child{text-decoration:line-through}
+.mut{color:var(--mut);font-size:14px}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 16px}
+.sum div{background:var(--card);border-radius:12px;padding:10px 12px}
+.sum b{display:block;font-size:20px}
+.sum span{font-size:12px;color:var(--mut)}
+h2{font-size:16px;margin:22px 0 4px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;z-index:20}
+.toast.on{opacity:1}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc);margin-left:6px;vertical-align:middle}
+.chk{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:15px;color:var(--ink)}
+.chk input{width:22px;height:22px}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="ttl">Fahrtenbuch</h1>
+  <button class="ib" id="nFuel" aria-label="Tanken oder Ausgabe"><svg viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M4 10h11M15 8h2a2 2 0 0 1 2 2v7a1.5 1.5 0 0 0 3 0V8l-3-3"/></svg></button>
+  <button class="ib" id="nList" aria-label="Liste"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
+  <button class="ib" id="nSet" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+
+<!-- Fahrt -->
+<main id="vTrip">
+  <div id="runBox" class="run hide"><div class="t" id="runT"></div><div class="s" id="runS"></div></div>
+  <div class="seg" id="kind"><button data-k="B" class="on">Betrieblich</button><button data-k="P">Privat</button></div>
+  <div class="veh"><span>Fahrzeug</span><b id="vehName"></b><button class="sm" id="vehBtn">anderes Fzg.</button></div>
+  <div id="vehOther" class="hide"><input id="vehOtherIn" list="vehList" placeholder="Anderes Fahrzeug (Kennzeichen / Name)" autocomplete="off"><datalist id="vehList"></datalist></div>
+
+  <div id="fKmStart"><label for="kmStart">km Start</label><input id="kmStart" class="big" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></div>
+  <div id="fKmEnd" class="hide"><label for="kmEnd">km Ende</label><input id="kmEnd" class="big" inputmode="numeric" pattern="[0-9]*" autocomplete="off"><div class="diff" id="diff"></div></div>
+  <div id="fPurpose"><label for="purpose">Zweck</label><input id="purpose" list="purpList" placeholder="z. B. Kundentermin Firma X" autocomplete="off"><datalist id="purpList"></datalist></div>
+
+  <details id="more">
+    <summary>Zeit, Orte, Notiz</summary>
+    <label for="tStart">Start</label>
+    <div class="row"><input id="tStart" type="datetime-local"><button class="sm nw" data-now="tStart">Jetzt</button></div>
+    <div id="fTEnd"><label for="tEnd">Ende</label>
+    <div class="row"><input id="tEnd" type="datetime-local"><button class="sm nw" data-now="tEnd">Jetzt</button></div></div>
+    <label for="from">Startort</label>
+    <div class="row"><input id="from" placeholder="Ort"><button class="sm nw" data-gps="from">GPS</button></div>
+    <div id="fTo"><label for="to">Zielort</label>
+    <div class="row"><input id="to" placeholder="Ort"><button class="sm nw" data-gps="to">GPS</button></div></div>
+    <label for="note">Notiz</label><textarea id="note"></textarea>
+  </details>
+  <div class="err" id="err"></div>
+  <button class="btn" id="go">Fahrt starten</button>
+  <button class="btn ghost" id="alt">Fahrt nachtragen</button>
+</main>
+
+<!-- Tanken / Ausgabe -->
+<main id="vFuel" class="hide">
+  <div class="seg" id="eType"><button data-k="Tanken" class="on">Tanken</button><button data-k="Ausgabe">Sonstiges</button></div>
+  <div class="veh"><span>Fahrzeug</span><b id="eVeh"></b></div>
+  <div class="row">
+    <div><label for="eKm">km-Stand</label><input id="eKm" inputmode="numeric" pattern="[0-9]*"></div>
+    <div id="fLit"><label for="eLit">Liter</label><input id="eLit" inputmode="decimal"></div>
+  </div>
+  <div class="row">
+    <div><label for="eAmt">Betrag €</label><input id="eAmt" inputmode="decimal"></div>
+    <div><label for="eDate">Datum</label><input id="eDate" type="date"></div>
+  </div>
+  <label for="eWhat">Was / Notiz</label><input id="eWhat" placeholder="z. B. Super 95, Vignette, Wäsche">
+  <div class="err" id="eErr"></div>
+  <button class="btn" id="eSave">Speichern</button>
+  <button class="btn ghost" data-back>Zurück</button>
+</main>
+
+<!-- Liste -->
+<main id="vList" class="hide">
+  <div class="sum" id="sum"></div>
+  <div class="list" id="list"></div>
+  <button class="btn sec" id="csvBtn">CSV exportieren</button>
+  <button class="btn ghost" data-back>Zurück</button>
+</main>
+
+<!-- Detail / Korrektur -->
+<main id="vEdit" class="hide">
+  <h2 id="edT">Eintrag korrigieren</h2>
+  <p class="mut">Das Original bleibt erhalten. Die Korrektur wird mit Grund und Zeitstempel protokolliert.</p>
+  <div id="edFields"></div>
+  <label for="edReason">Grund der Korrektur</label><input id="edReason" placeholder="z. B. Tippfehler km Ende">
+  <div class="err" id="edErr"></div>
+  <button class="btn" id="edSave">Korrektur speichern</button>
+  <button class="btn sec" id="edStorno">Stornieren</button>
+  <button class="btn ghost" data-back="vList">Zurück</button>
+  <div id="edHist" class="mut"></div>
+</main>
+
+<!-- Einstellungen -->
+<main id="vSet" class="hide">
+  <h2>Mein Fahrzeug</h2>
+  <label for="sVeh">Kennzeichen / Name</label><input id="sVeh" placeholder="z. B. W-12345A Skoda Octavia">
+  <h2>Telegram</h2>
+  <p class="mut">Jeder gespeicherte Eintrag geht als Nachricht an deinen Bot-Chat. Token und Chat-ID bleiben nur auf diesem Handy.</p>
+  <label for="sTok">Bot-Token</label><input id="sTok" autocomplete="off" placeholder="123456:ABC...">
+  <label for="sChat">Chat-ID</label><input id="sChat" autocomplete="off" inputmode="numeric" placeholder="z. B. 123456789">
+  <label class="chk"><input type="checkbox" id="sAuto" checked> Automatisch senden</label>
+  <label class="chk"><input type="checkbox" id="sGps" checked> GPS beim Start und Ende automatisch</label>
+  <div class="row" style="margin-top:12px"><button class="sm" id="sTest">Testnachricht</button><button class="sm" id="sResend">Offene senden</button></div>
+  <div class="mut" id="sOut" style="margin-top:8px"></div>
+  <button class="btn" id="sSave">Speichern</button>
+  <h2>Daten</h2>
+  <div class="row"><button class="sm" id="bkOut">Backup (JSON)</button><button class="sm" id="bkIn">Backup laden</button><button class="sm" id="chkBtn">Prüfen</button></div>
+  <input type="file" id="bkFile" accept=".json,application/json" class="hide">
+  <div class="mut" id="dOut" style="margin-top:8px"></div>
+  <button class="btn ghost" data-back>Zurück</button>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(String(v).replace(/\s|\./g,'').replace(',','.'));return isFinite(n)?n:null};
+const dec=v=>{const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));return isFinite(n)?n:null};
+const pad=n=>String(n).padStart(2,'0');
+const localDT=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const localD=d=>localDT(d).slice(0,10);
+const fmtDT=s=>{if(!s)return'';const d=new Date(s);return `${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const fmtD=s=>{if(!s)return'';const [y,m,d]=s.slice(0,10).split('-');return `${d}.${m}.${y}`};
+const fmtKm=n=>n==null?'':Number(n).toLocaleString('de-AT');
+const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600)};
+
+/* ---------- IndexedDB ---------- */
+let db;
+const openDB=()=>new Promise((res,rej)=>{const r=indexedDB.open('fahrtenbuch',1);
+  r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('log',{keyPath:'seq'});d.createObjectStore('kv');d.createObjectStore('outbox')};
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const tx=(st,mode,fn)=>new Promise((res,rej)=>{const t=db.transaction(st,mode);const out=fn(t);t.oncomplete=()=>res(out&&out.result!==undefined?out.result:out);t.onerror=()=>rej(t.error)});
+const kvGet=k=>new Promise(r=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(undefined)});
+const kvSet=(k,v)=>tx('kv','readwrite',t=>t.objectStore('kv').put(v,k));
+const kvDel=k=>tx('kv','readwrite',t=>t.objectStore('kv').delete(k));
+const allLog=()=>new Promise(r=>{const q=db.transaction('log').objectStore('log').getAll();q.onsuccess=()=>r(q.result||[])});
+const allOutbox=()=>new Promise(r=>{const q=db.transaction('outbox').objectStore('outbox').getAllKeys();q.onsuccess=()=>r(q.result||[])});
+
+/* ---------- Append-only log with hash chain ---------- */
+const canon=o=>JSON.stringify(o,Object.keys(o).sort());
+const sha=async s=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
+const deepCanon=o=>JSON.stringify(sortDeep(o));
+const sortDeep=o=>Array.isArray(o)?o.map(sortDeep):(o&&typeof o==='object')?Object.keys(o).sort().reduce((a,k)=>(a[k]=sortDeep(o[k]),a),{}):o;
+let LOG=[];
+async function append(rec){
+  const last=LOG[LOG.length-1];
+  rec.seq=last?last.seq+1:1;
+  rec.id=rec.id||('e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));
+  rec.at=new Date().toISOString();
+  rec.prev=last?last.hash:'0';
+  const {hash,...body}=rec;
+  rec.hash=await sha(deepCanon(body));
+  await tx(['log','outbox'],'readwrite',t=>{t.objectStore('log').add(rec);t.objectStore('outbox').put(1,rec.seq)});
+  LOG.push(rec);
+  return rec;
+}
+async function verify(){
+  let prev='0',bad=[];
+  for(const r of LOG){const {hash,...body}=r;const h=await sha(deepCanon(body));if(h!==hash||r.prev!==prev)bad.push(r.seq);prev=hash}
+  return bad;
+}
+/* current view: originals with corrections applied */
+function view(){
+  const map=new Map(),order=[];
+  for(const r of LOG){
+    if(r.t==='trip'||r.t==='exp'){map.set(r.id,{...r,d:{...r.d},hist:[]});order.push(r.id)}
+    else if(r.t==='fix'){const o=map.get(r.ref);if(!o)continue;o.hist.push(r);if(r.storno)o.storno=true;else Object.assign(o.d,r.d)}
+  }
+  return order.map(id=>map.get(id));
+}
+
+/* ---------- Settings / state ---------- */
+let S={veh:'',tok:'',chat:'',auto:true,gps:true,others:[],purps:[]};
+let OPEN=null; // running trip
+let F={k:'B',other:false,mode:'idle'}; // form state: idle | run | full
+let ET='Tanken';
+
+function lastKm(veh){
+  let m=null;
+  for(const r of view()){if(r.storno||r.d.veh!==veh)continue;const k=r.t==='trip'?r.d.kmEnd:r.d.km;if(k!=null&&(m==null||k>m))m=k}
+  return m;
+}
+const curVeh=()=>F.other?($('vehOtherIn').value.trim()):(S.veh||'Mein Auto');
+
+/* ---------- GPS + reverse geocode ---------- */
+function gps(){return new Promise((res)=>{
+  if(!navigator.geolocation)return res(null);
+  navigator.geolocation.getCurrentPosition(p=>res({lat:+p.coords.latitude.toFixed(5),lon:+p.coords.longitude.toFixed(5),acc:Math.round(p.coords.accuracy)}),()=>res(null),{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+})}
+async function place(c){
+  if(!c)return '';
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=de&lat=${c.lat}&lon=${c.lon}`);
+    const j=await r.json();const a=j.address||{};
+    const street=[a.road||a.pedestrian||a.footway,a.house_number].filter(Boolean).join(' ');
+    const town=[a.postcode,a.city||a.town||a.village||a.municipality].filter(Boolean).join(' ');
+    return [street,town].filter(Boolean).join(', ')||j.display_name||`${c.lat}, ${c.lon}`;
+  }catch(e){return `${c.lat}, ${c.lon}`}
+}
+async function fillGps(field){
+  const inp=$(field);const old=inp.placeholder;inp.placeholder='GPS wird ermittelt …';
+  const c=await gps();
+  if(!c){inp.placeholder=old;toast('GPS nicht verfügbar');return null}
+  inp.dataset.lat=c.lat;inp.dataset.lon=c.lon;
+  inp.value=await place(c);inp.placeholder=old;
+  return c;
+}
+const locOf=field=>{const i=$(field);return {txt:i.value.trim(),lat:i.dataset.lat?+i.dataset.lat:null,lon:i.dataset.lon?+i.dataset.lon:null}};
+const setLoc=(field,l)=>{const i=$(field);i.value=l?.txt||'';if(l?.lat!=null){i.dataset.lat=l.lat;i.dataset.lon=l.lon}else{delete i.dataset.lat;delete i.dataset.lon}};
+
+/* ---------- Telegram ---------- */
+function msgOf(r){
+  const d=r.d;
+  if(r.t==='trip'){
+    const k=d.k==='B'?'betrieblich':'privat';
+    const t=[fmtDT(d.tStart),d.tEnd?fmtDT(d.tEnd).slice(11):''].filter(Boolean).join(' bis ');
+    return [`Fahrt ${k}`,t,(d.from?.txt||d.to?.txt)?`${d.from?.txt||'?'} -> ${d.to?.txt||'?'}`:'',`km ${fmtKm(d.kmStart)} bis ${fmtKm(d.kmEnd)} = ${fmtKm(d.kmEnd-d.kmStart)} km`,d.purpose?`Zweck: ${d.purpose}`:'',`Fahrzeug: ${d.veh}`,d.note?`Notiz: ${d.note}`:'',`#fahrtenbuch #${k}`].filter(Boolean).join('\n');
+  }
+  if(r.t==='exp'){
+    return [`${d.type}: ${d.amt!=null?d.amt.toFixed(2).replace('.',',')+' €':''}${d.lit!=null?' / '+String(d.lit).replace('.',',')+' l':''}`,`${fmtD(d.date)}${d.km!=null?' bei km '+fmtKm(d.km):''}`,d.what?d.what:'',`Fahrzeug: ${d.veh}`,`#fahrtenbuch #${d.type==='Tanken'?'tanken':'ausgabe'}`].filter(Boolean).join('\n');
+  }
+  if(r.t==='fix'){
+    const o=LOG.find(x=>x.id===r.ref);
+    return [r.storno?'STORNO':'KORREKTUR',`Eintrag vom ${o?fmtDT(o.at):'?'}`,`Grund: ${r.reason}`,r.storno?'':Object.entries(r.d).map(([k,v])=>`${LBL[k]||k}: ${v&&typeof v==='object'?v.txt:v}`).join('\n'),'#fahrtenbuch #korrektur'].filter(Boolean).join('\n');
+  }
+  return '';
+}
+async function tgSend(text){
+  if(!S.tok||!S.chat)throw new Error('Token oder Chat-ID fehlt');
+  const body=new URLSearchParams({chat_id:S.chat,text,disable_web_page_preview:'true'});
+  const r=await fetch(`https://api.telegram.org/bot${encodeURIComponent(S.tok).replace('%3A',':')}/sendMessage`,{method:'POST',body});
+  const j=await r.json().catch(()=>({}));
+  if(!j.ok)throw new Error(j.description||('HTTP '+r.status));
+}
+let flushing=false;
+async function flush(force){
+  if(flushing||(!S.auto&&!force)||!S.tok||!S.chat||!navigator.onLine)return 0;
+  flushing=true;let n=0;
+  try{
+    const keys=(await allOutbox()).sort((a,b)=>a-b);
+    for(const seq of keys){const r=LOG.find(x=>x.seq===seq);if(!r)continue;
+      await tgSend(msgOf(r));await tx('outbox','readwrite',t=>t.objectStore('outbox').delete(seq));n++}
+  }catch(e){if(force)$('sOut').textContent='Fehler: '+e.message}
+  flushing=false;updDot();return n;
+}
+async function updDot(){const n=(await allOutbox()).length;$('ttl').innerHTML='Fahrtenbuch'+(n&&S.tok?`<span class="dot" title="${n} nicht gesendet"></span>`:'')}
+
+/* ---------- Views ---------- */
+const VIEWS=['vTrip','vFuel','vList','vEdit','vSet'];
+function show(v){VIEWS.forEach(x=>$(x).classList.toggle('hide',x!==v));$('nFuel').classList.toggle('on',v==='vFuel');$('nList').classList.toggle('on',v==='vList'||v==='vEdit');$('nSet').classList.toggle('on',v==='vSet');scrollTo(0,0);
+  if(v==='vList')renderList();if(v==='vFuel')initFuel();if(v==='vSet')initSet();if(v==='vTrip')renderTrip()}
+document.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>show(b.dataset.back||'vTrip'));
+$('nFuel').onclick=()=>show('vFuel');$('nList').onclick=()=>show('vList');$('nSet').onclick=()=>show('vSet');
+
+/* ---------- Trip form ---------- */
+function setKind(k){F.k=k;[...$('kind').children].forEach(b=>b.classList.toggle('on',b.dataset.k===k));$('kind').classList.toggle('p',k==='P');$('fPurpose').classList.toggle('hide',k==='P'&&F.mode!=='full');$('purpose').placeholder=k==='B'?'Pflicht: Zweck / Kunde / Ort':'optional';$('runBox').classList.toggle('p',k==='P')}
+$('kind').onclick=e=>{const b=e.target.closest('button');if(b){setKind(b.dataset.k);if(OPEN){OPEN.k=b.dataset.k;saveOpen()}}};
+function setOther(on){F.other=on;$('vehOther').classList.toggle('hide',!on);$('vehName').textContent=on?'anderes Fahrzeug':(S.veh||'Mein Auto');$('vehBtn').textContent=on?'mein Fzg.':'anderes Fzg.';
+  $('vehList').innerHTML=S.others.map(o=>`<option value="${esc(o)}">`).join('');if(on&&!OPEN)$('vehOtherIn').focus();prefillKm()}
+$('vehBtn').onclick=()=>{if(OPEN)return toast('Fahrzeug während der Fahrt nicht änderbar');setOther(!F.other)};
+$('vehOtherIn').oninput=prefillKm;
+function prefillKm(){if(F.mode==='run')return;const k=lastKm(curVeh());$('kmStart').value=k!=null?k:'';updDiff()}
+function updDiff(){const a=num($('kmStart').value),b=num($('kmEnd').value);$('diff').innerHTML=(a!=null&&b!=null)?(b>=a?`= <b>${fmtKm(b-a)} km</b>`:'<span style="color:var(--bad)">km Ende kleiner als Start</span>'):''}
+$('kmStart').oninput=updDiff;$('kmEnd').oninput=updDiff;
+document.querySelectorAll('[data-now]').forEach(b=>b.onclick=()=>{$(b.dataset.now).value=localDT(new Date());if(OPEN)saveOpen()});
+document.querySelectorAll('[data-gps]').forEach(b=>b.onclick=async()=>{await fillGps(b.dataset.gps);if(OPEN)saveOpen()});
+['purpose','note','tStart','from'].forEach(id=>$(id).addEventListener('change',()=>{if(OPEN)saveOpen()}));
+
+function clearForm(){['kmEnd','purpose','note','tStart','tEnd'].forEach(i=>$(i).value='');setLoc('from',null);setLoc('to',null);$('err').textContent='';$('more').open=false}
+function renderTrip(){
+  const m=F.mode;
+  $('runBox').classList.toggle('hide',m!=='run');
+  $('fKmStart').classList.toggle('hide',m==='run');
+  $('fKmEnd').classList.toggle('hide',m==='idle');
+  $('fTEnd').classList.toggle('hide',m==='idle');$('fTo').classList.toggle('hide',m==='idle');
+  $('go').textContent=m==='idle'?'Fahrt starten':m==='run'?'Fahrt beenden':'Fahrt speichern';
+  $('alt').textContent=m==='idle'?'Fahrt nachtragen':m==='run'?'Fahrt verwerfen':'Abbrechen';
+  if(m==='run'){const o=OPEN;$('runT').textContent=`${o.k==='B'?'Betrieblich':'Privat'} unterwegs seit ${fmtDT(o.tStart).slice(11)||'?'}`;$('runS').textContent=`${o.veh} · km ${fmtKm(o.kmStart)}${o.from?.txt?' · '+o.from.txt:''}`}
+  setKind(OPEN?OPEN.k:F.k);
+  if(m!=='run')setOther(F.other);else{$('vehName').textContent=OPEN.veh;$('vehOther').classList.add('hide')}
+  $('vehBtn').classList.toggle('hide',m==='run');
+  $('purpList').innerHTML=S.purps.map(o=>`<option value="${esc(o)}">`).join('');
+  updDiff();
+}
+function saveOpen(){if(!OPEN)return;OPEN.purpose=$('purpose').value.trim();OPEN.note=$('note').value.trim();OPEN.tStart=$('tStart').value;OPEN.from=locOf('from');kvSet('open',OPEN)}
+function restoreOpen(){const o=OPEN;F.mode='run';$('kmStart').value=o.kmStart;$('purpose').value=o.purpose||'';$('note').value=o.note||'';$('tStart').value=o.tStart||'';setLoc('from',o.from)}
+
+$('go').onclick=async()=>{
+  $('err').textContent='';
+  const err=t=>{$('err').textContent=t;return false};
+  if(F.mode==='idle'){
+    const km=num($('kmStart').value),veh=curVeh();
+    if(km==null)return err('km Start eingeben');
+    if(F.other&&!veh)return err('Anderes Fahrzeug eintragen');
+    const lk=lastKm(veh);
+    if(lk!=null&&km<lk)return err(`km Start liegt unter dem letzten Stand (${fmtKm(lk)})`);
+    OPEN={k:F.k,veh,other:F.other,kmStart:km,purpose:$('purpose').value.trim(),note:$('note').value.trim(),tStart:$('tStart').value||localDT(new Date()),from:locOf('from')};
+    $('tStart').value=OPEN.tStart;
+    F.mode='run';await kvSet('open',OPEN);renderTrip();$('kmEnd').value='';
+    if(lk!=null&&km>lk)toast(`Hinweis: ${fmtKm(km-lk)} km Lücke seit letztem Eintrag`);else toast('Fahrt gestartet');
+    if(S.gps&&!OPEN.from.txt){fillGps('from').then(()=>{saveOpen();renderTrip()})}
+    return;
+  }
+  // run or full: save
+  const full=F.mode==='full';
+  const d={k:full?F.k:OPEN.k,veh:full?curVeh():OPEN.veh,kmStart:num($('kmStart').value),kmEnd:num($('kmEnd').value),purpose:$('purpose').value.trim(),tStart:$('tStart').value,tEnd:$('tEnd').value,from:locOf('from'),to:locOf('to'),note:$('note').value.trim()};
+  if(d.kmStart==null)return err('km Start fehlt');
+  if(d.kmEnd==null)return err('km Ende eingeben'),$('kmEnd').focus();
+  if(d.kmEnd<d.kmStart)return err('km Ende ist kleiner als km Start');
+  if(d.k==='B'&&!d.purpose)return err('Zweck ist bei betrieblichen Fahrten Pflicht'),$('purpose').focus();
+  if(!d.veh)return err('Fahrzeug fehlt');
+  if(!full&&!d.tEnd)d.tEnd=localDT(new Date());
+  if(!full&&S.gps&&!d.to.txt){$('go').disabled=true;$('go').textContent='GPS …';const c=await fillGps('to');d.to=locOf('to');$('go').disabled=false}
+  if(full&&!d.tStart)d.tStart='';
+  const other=full?F.other:OPEN.other;
+  if(other&&!S.others.includes(d.veh)){S.others.unshift(d.veh);S.others=S.others.slice(0,8)}
+  if(d.purpose&&!S.purps.includes(d.purpose)){S.purps.unshift(d.purpose);S.purps=S.purps.slice(0,30)}
+  await kvSet('settings',S);
+  await append({t:'trip',d});
+  OPEN=null;await kvDel('open');F.mode='idle';F.other=false;clearForm();renderTrip();prefillKm();
+  toast(`Gespeichert: ${fmtKm(d.kmEnd-d.kmStart)} km`);flush();updDot();
+};
+$('alt').onclick=async()=>{
+  if(F.mode==='idle'){F.mode='full';clearForm();$('more').open=true;renderTrip();setKind(F.k);$('fPurpose').classList.remove('hide');return}
+  if(F.mode==='run'){
+    if($('alt').dataset.c!=='1'){$('alt').dataset.c='1';$('alt').textContent='Wirklich verwerfen? Nochmal tippen';setTimeout(()=>{$('alt').dataset.c='';if(F.mode==='run')$('alt').textContent='Fahrt verwerfen'},3000);return}
+    $('alt').dataset.c='';OPEN=null;await kvDel('open');
+  }
+  F.mode='idle';clearForm();renderTrip();prefillKm();
+};
+
+/* ---------- Expense ---------- */
+function initFuel(){$('eVeh').textContent=OPEN?OPEN.veh:curVeh()||S.veh||'Mein Auto';$('eDate').value=localD(new Date());const k=lastKm($('eVeh').textContent);$('eKm').value=k??'';['eLit','eAmt','eWhat'].forEach(i=>$(i).value='');$('eErr').textContent=''}
+$('eType').onclick=e=>{const b=e.target.closest('button');if(!b)return;ET=b.dataset.k;[...$('eType').children].forEach(x=>x.classList.toggle('on',x===b));$('fLit').classList.toggle('hide',ET!=='Tanken')};
+$('eSave').onclick=async()=>{
+  const d={type:ET,veh:$('eVeh').textContent,km:num($('eKm').value),lit:ET==='Tanken'?dec($('eLit').value):null,amt:dec($('eAmt').value),date:$('eDate').value,what:$('eWhat').value.trim()};
+  if(d.amt==null&&d.lit==null)return $('eErr').textContent='Betrag oder Liter eingeben';
+  if(ET==='Ausgabe'&&!d.what)return $('eErr').textContent='Was wurde gekauft?';
+  await append({t:'exp',d});toast('Gespeichert');flush();updDot();show('vTrip');
+};
+
+/* ---------- List ---------- */
+let LISTV=[];
+function renderList(){
+  LISTV=view().reverse();
+  const now=new Date(),ym=`${now.getFullYear()}-${pad(now.getMonth()+1)}`;
+  let b=0,p=0,c=0;
+  for(const r of LISTV){if(r.storno)continue;const dt=(r.t==='trip'?r.d.tStart||r.at:r.d.date)||'';
+    if(r.t==='trip'&&(dt.startsWith(ym)||(!r.d.tStart&&localD(new Date(r.at)).startsWith(ym)))){r.d.k==='B'?b+=r.d.kmEnd-r.d.kmStart:p+=r.d.kmEnd-r.d.kmStart}
+    if(r.t==='exp'&&(r.d.date||'').startsWith(ym))c+=r.d.amt||0}
+  $('sum').innerHTML=`<div><b>${fmtKm(b)}</b><span>km betrieblich</span></div><div><b>${fmtKm(p)}</b><span>km privat</span></div><div><b>${c.toFixed(0)} €</b><span>Ausgaben</span></div>`;
+  $('list').innerHTML=LISTV.length?LISTV.slice(0,200).map((r,i)=>{const d=r.d;
+    if(r.t==='trip')return `<div class="it${r.storno?' x':''}" data-i="${i}"><div class="a"><span><span class="tag ${d.k}">${d.k==='B'?'B':'P'}</span>${fmtKm(d.kmEnd-d.kmStart)} km</span><span class="mut">${esc(fmtDT(d.tStart)||fmtDT(r.at))}</span></div><div class="b">${esc([d.purpose,(d.from?.txt||d.to?.txt)?`${d.from?.txt||'?'} → ${d.to?.txt||'?'}`:'',d.veh!==S.veh?d.veh:''].filter(Boolean).join(' · '))}${r.hist.length&&!r.storno?' · korrigiert':''}${r.storno?' · storniert':''}</div></div>`;
+    return `<div class="it${r.storno?' x':''}" data-i="${i}"><div class="a"><span><span class="tag E">${d.type==='Tanken'?'T':'€'}</span>${d.amt!=null?d.amt.toFixed(2).replace('.',',')+' €':''}${d.lit!=null?' · '+String(d.lit).replace('.',',')+' l':''}</span><span class="mut">${esc(fmtD(d.date))}</span></div><div class="b">${esc([d.what,d.km!=null?'km '+fmtKm(d.km):''].filter(Boolean).join(' · '))}${r.hist.length&&!r.storno?' · korrigiert':''}</div></div>`}).join(''):'<p class="mut">Noch keine Einträge.</p>';
+}
+$('list').onclick=e=>{const it=e.target.closest('.it');if(it)openEdit(LISTV[+it.dataset.i])};
+
+/* ---------- Correction ---------- */
+const LBL={k:'Art',veh:'Fahrzeug',kmStart:'km Start',kmEnd:'km Ende',purpose:'Zweck',tStart:'Start',tEnd:'Ende',from:'Startort',to:'Zielort',note:'Notiz',type:'Typ',km:'km-Stand',lit:'Liter',amt:'Betrag €',date:'Datum',what:'Was'};
+const TRIPF=['k','kmStart','kmEnd','purpose','tStart','tEnd','from','to','veh','note'],EXPF=['km','lit','amt','date','what','veh'];
+let ED=null;
+function openEdit(r){
+  ED=r;show('vEdit');
+  const fs=r.t==='trip'?TRIPF:EXPF;
+  $('edFields').innerHTML=fs.map(k=>{let v=r.d[k];if(v&&typeof v==='object')v=v.txt;
+    if(k==='k')return `<label for="ed_k">Art</label><select id="ed_k"><option value="B"${v==='B'?' selected':''}>Betrieblich</option><option value="P"${v==='P'?' selected':''}>Privat</option></select>`;
+    const ty=(k==='tStart'||k==='tEnd')?'datetime-local':k==='date'?'date':'text';
+    const im=['kmStart','kmEnd','km'].includes(k)?' inputmode="numeric"':['lit','amt'].includes(k)?' inputmode="decimal"':'';
+    return `<label for="ed_${k}">${LBL[k]}</label><input id="ed_${k}" type="${ty}"${im} value="${esc(v??'')}">`}).join('');
+  $('edReason').value='';$('edErr').textContent='';
+  $('edSave').classList.toggle('hide',!!r.storno);$('edStorno').classList.toggle('hide',!!r.storno);
+  $('edHist').innerHTML=`<h2>Protokoll</h2><div>Erfasst ${esc(fmtDT(r.at))}</div>`+r.hist.map(h=>`<div>${esc(fmtDT(h.at))}: ${h.storno?'Storniert':'Korrigiert'} (${esc(h.reason)})</div>`).join('');
+}
+async function saveFix(storno){
+  const reason=$('edReason').value.trim();if(!reason)return $('edErr').textContent='Grund angeben';
+  const r=ED,fs=r.t==='trip'?TRIPF:EXPF,ch={};
+  if(!storno){for(const k of fs){const raw=$('ed_'+k).value.trim();let v;
+      if(['kmStart','kmEnd','km'].includes(k))v=num(raw);else if(['lit','amt'].includes(k))v=dec(raw);else if(k==='from'||k==='to')v=raw;else v=raw;
+      let o=r.d[k];if(o&&typeof o==='object')o=o.txt;if((o??'')!==(v??''))ch[k]=(k==='from'||k==='to')?{txt:v,lat:null,lon:null}:v}
+    if(!Object.keys(ch).length)return $('edErr').textContent='Keine Änderung';
+    const n={...r.d,...ch};if(r.t==='trip'){if(n.kmEnd<n.kmStart)return $('edErr').textContent='km Ende kleiner als Start';if(n.k==='B'&&!n.purpose)return $('edErr').textContent='Zweck ist Pflicht'}}
+  await append({t:'fix',ref:r.id,reason,storno:!!storno,d:ch});toast(storno?'Storniert':'Korrigiert');flush();updDot();show('vList');
+}
+$('edSave').onclick=()=>saveFix(false);
+$('edStorno').onclick=()=>{if($('edStorno').dataset.c!=='1'){$('edStorno').dataset.c='1';$('edStorno').textContent='Wirklich stornieren? Nochmal tippen';setTimeout(()=>{$('edStorno').dataset.c='';$('edStorno').textContent='Stornieren'},3000);return}$('edStorno').dataset.c='';$('edStorno').textContent='Stornieren';saveFix(true)};
+
+/* ---------- Export ---------- */
+function download(name,text,type){const b=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+const csvC=v=>{v=String(v??'');return /[;"\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
+$('csvBtn').onclick=()=>{
+  const rows=[['Nr','Typ','Art','Datum Start','Datum Ende','Fahrzeug','km Start','km Ende','km','Startort','Zielort','Zweck','Notiz','Liter','Betrag EUR','Status','Erfasst','Hash']];
+  view().forEach((r,i)=>{const d=r.d,st=r.storno?'storniert':r.hist.length?'korrigiert':'';
+    if(r.t==='trip')rows.push([i+1,'Fahrt',d.k==='B'?'betrieblich':'privat',fmtDT(d.tStart),fmtDT(d.tEnd),d.veh,d.kmStart,d.kmEnd,d.kmEnd-d.kmStart,d.from?.txt,d.to?.txt,d.purpose,d.note,'','',st,fmtDT(r.at),r.hash.slice(0,12)]);
+    else rows.push([i+1,d.type,'',fmtD(d.date),'',d.veh,d.km??'','','','','',d.what,'',d.lit!=null?String(d.lit).replace('.',','):'',d.amt!=null?d.amt.toFixed(2).replace('.',','):'',st,fmtDT(r.at),r.hash.slice(0,12)])});
+  download(`fahrtenbuch_${localD(new Date())}.csv`,'﻿'+rows.map(r=>r.map(csvC).join(';')).join('\r\n'),'text/csv;charset=utf-8');
+};
+
+/* ---------- Settings ---------- */
+function initSet(){$('sVeh').value=S.veh;$('sTok').value=S.tok;$('sChat').value=S.chat;$('sAuto').checked=S.auto;$('sGps').checked=S.gps;$('sOut').textContent='';$('dOut').textContent=`${LOG.length} Protokolleinträge gespeichert.`}
+function readSet(){S.veh=$('sVeh').value.trim();S.tok=$('sTok').value.trim();S.chat=$('sChat').value.trim();S.auto=$('sAuto').checked;S.gps=$('sGps').checked}
+$('sSave').onclick=async()=>{readSet();await kvSet('settings',S);toast('Gespeichert');flush();show('vTrip')};
+$('sTest').onclick=async()=>{readSet();$('sOut').textContent='Sende …';try{await tgSend('Fahrtenbuch verbunden. #fahrtenbuch');$('sOut').textContent='Testnachricht gesendet.'}catch(e){$('sOut').textContent='Fehler: '+e.message}};
+$('sResend').onclick=async()=>{readSet();await kvSet('settings',S);const n=await flush(true);$('sOut').textContent=n?`${n} Einträge gesendet.`:($('sOut').textContent||'Nichts offen.')};
+$('bkOut').onclick=()=>download(`fahrtenbuch_backup_${localD(new Date())}.json`,JSON.stringify({app:'fahrtenbuch',v:1,log:LOG},null,1),'application/json');
+$('bkIn').onclick=()=>$('bkFile').click();
+$('bkFile').onchange=async()=>{const f=$('bkFile').files[0];if(!f)return;
+  try{const j=JSON.parse(await f.text());if(!Array.isArray(j.log))throw 0;
+    if(LOG.length&&!(j.log.length>=LOG.length&&j.log[LOG.length-1]?.hash===LOG[LOG.length-1].hash)){$('dOut').textContent='Backup passt nicht zu den vorhandenen Daten. Nur auf leerem Gerät oder mit neuerem Backup derselben Kette möglich.';return}
+    const add=j.log.slice(LOG.length);
+    await tx('log','readwrite',t=>add.forEach(r=>t.objectStore('log').add(r)));LOG=await allLog();
+    const bad=await verify();$('dOut').textContent=`${add.length} Einträge geladen. ${bad.length?'Achtung: Prüfung fehlerhaft bei Nr. '+bad.join(', '):'Prüfung ok.'}`;
+  }catch(e){$('dOut').textContent='Datei ist kein gültiges Backup.'}
+  $('bkFile').value='';
+};
+$('chkBtn').onclick=async()=>{const bad=await verify();$('dOut').textContent=bad.length?`Achtung: ${bad.length} Einträge verändert (Nr. ${bad.join(', ')}).`:`Alle ${LOG.length} Einträge unverändert (Hash-Kette ok).`};
+
+/* ---------- Boot ---------- */
+(async()=>{
+  try{db=await openDB()}catch(e){document.body.innerHTML='<p style="padding:20px">Speicher nicht verfügbar. Bitte in Chrome öffnen (kein Inkognito).</p>';return}
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+  S={...S,...(await kvGet('settings')||{})};
+  LOG=(await allLog()).sort((a,b)=>a.seq-b.seq);
+  OPEN=await kvGet('open')||null;
+  if(OPEN){F.other=!!OPEN.other;restoreOpen()}
+  renderTrip();if(!OPEN)prefillKm();
+  updDot();flush();
+  addEventListener('online',()=>flush());
+  if(!S.veh)setTimeout(()=>{show('vSet');toast('Bitte zuerst dein Fahrzeug eintragen')},300);
+  if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+}
+</script>
+</body>
+</html>
