@@ -77,6 +77,7 @@ h2{font-size:16px;margin:22px 0 4px}
 
 <!-- Fahrt -->
 <main id="vTrip">
+  <button class="btn sec hide" id="bkDue" style="margin:4px 0 8px;font-size:14px;padding:10px">Backup fällig, jetzt sichern</button>
   <div id="runBox" class="run hide"><div class="t" id="runT"></div><div class="s" id="runS"></div></div>
   <div class="seg" id="kind"><button data-k="B" class="on">Betrieblich</button><button data-k="P">Privat</button></div>
   <div class="veh"><span>Fahrzeug</span><b id="vehName"></b><button class="sm" id="vehBtn">anderes Fzg.</button></div>
@@ -168,7 +169,8 @@ h2{font-size:16px;margin:22px 0 4px}
   <div class="mut" id="sOut" style="margin-top:8px"></div>
   <button class="btn" id="sSave">Speichern</button>
   <h2>Daten</h2>
-  <div class="row"><button class="sm" id="bkOut">Backup (JSON)</button><button class="sm" id="bkIn">Backup laden</button><button class="sm" id="chkBtn">Prüfen</button></div>
+  <button class="btn sec" id="bkShare">Backup teilen (z. B. Google Drive)</button>
+  <div class="row" style="margin-top:8px"><button class="sm" id="bkOut">Backup (JSON)</button><button class="sm" id="bkIn">Backup laden</button><button class="sm" id="chkBtn">Prüfen</button></div>
   <input type="file" id="bkFile" accept=".json,application/json" class="hide">
   <div class="mut" id="dOut" style="margin-top:8px"></div>
   <button class="btn ghost" data-back>Zurück</button>
@@ -217,7 +219,7 @@ async function append(rec){
   const {hash,...body}=rec;
   rec.hash=await sha(deepCanon(body));
   await tx(['log','outbox'],'readwrite',t=>{t.objectStore('log').add(rec);t.objectStore('outbox').put(1,rec.seq)});
-  LOG.push(rec);
+  LOG.push(rec);try{checkBk()}catch(e){}
   return rec;
 }
 async function verify(){
@@ -516,12 +518,23 @@ $('yrCsv').onclick=()=>{
 };
 
 /* ---------- Settings ---------- */
-function initSet(){$('sVeh').value=S.veh;$('sTok').value=S.tok;$('sChat').value=S.chat;$('sAuto').checked=S.auto;$('sGps').checked=S.gps;$('sOut').textContent='';$('dOut').textContent=`${LOG.length} Protokolleinträge gespeichert.`}
+function initSet(){$('sVeh').value=S.veh;$('sTok').value=S.tok;$('sChat').value=S.chat;$('sAuto').checked=S.auto;$('sGps').checked=S.gps;$('sOut').textContent='';$('dOut').textContent=`${LOG.length} Protokolleinträge gespeichert. Letztes Backup: ${S.lastBk?fmtDT(new Date(S.lastBk).toISOString()):'noch keines'}.`}
 function readSet(){S.veh=$('sVeh').value.trim();S.tok=$('sTok').value.trim();S.chat=$('sChat').value.trim();S.auto=$('sAuto').checked;S.gps=$('sGps').checked}
 $('sSave').onclick=async()=>{readSet();await kvSet('settings',S);toast('Gespeichert');flush();show('vTrip')};
 $('sTest').onclick=async()=>{readSet();$('sOut').textContent='Sende …';try{await tgSend('Fahrtenbuch verbunden. #fahrtenbuch');$('sOut').textContent='Testnachricht gesendet.'}catch(e){$('sOut').textContent='Fehler: '+e.message}};
 $('sResend').onclick=async()=>{readSet();await kvSet('settings',S);const n=await flush(true);$('sOut').textContent=n?`${n} Einträge gesendet.`:($('sOut').textContent||'Nichts offen.')};
-$('bkOut').onclick=()=>download(`fahrtenbuch_backup_${localD(new Date())}.json`,JSON.stringify({app:'fahrtenbuch',v:1,log:LOG},null,1),'application/json');
+const bkJson=()=>JSON.stringify({app:'fahrtenbuch',v:1,veh:S.veh,log:LOG},null,1);
+const bkName=()=>`fahrtenbuch_backup_${localD(new Date())}.json`;
+async function markBackup(){S.lastBk=Date.now();await kvSet('settings',S);checkBk()}
+function checkBk(){const base=S.lastBk||(LOG[0]?Date.parse(LOG[0].at):Date.now());$('bkDue').classList.toggle('hide',!(LOG.length&&Date.now()-base>7*864e5))}
+$('bkOut').onclick=()=>{download(bkName(),bkJson(),'application/json');markBackup()};
+async function shareBk(){
+  const f=new File([bkJson()],bkName(),{type:'application/json'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){
+    try{await navigator.share({files:[f],title:'Fahrtenbuch Backup'});await markBackup();toast('Backup geteilt')}catch(e){if(e.name!=='AbortError')toast('Teilen fehlgeschlagen')}
+  }else{download(bkName(),bkJson(),'application/json');await markBackup();toast('Backup heruntergeladen')}
+}
+$('bkShare').onclick=shareBk;$('bkDue').onclick=shareBk;
 $('bkIn').onclick=()=>$('bkFile').click();
 $('bkFile').onchange=async()=>{const f=$('bkFile').files[0];if(!f)return;
   try{const j=JSON.parse(await f.text());if(!Array.isArray(j.log))throw 0;
@@ -543,7 +556,7 @@ $('chkBtn').onclick=async()=>{const bad=await verify();$('dOut').textContent=bad
   OPEN=await kvGet('open')||null;
   if(OPEN){F.other=!!OPEN.other;restoreOpen()}
   renderTrip();if(!OPEN)prefillKm();
-  updDot();flush();
+  updDot();flush();checkBk();
   addEventListener('online',()=>flush());
   if(!S.veh)setTimeout(()=>{show('vSet');toast('Bitte zuerst dein Fahrzeug eintragen')},300);
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
