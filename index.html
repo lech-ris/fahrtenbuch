@@ -157,6 +157,10 @@ h2{font-size:16px;margin:22px 0 4px}
 
 <!-- Einstellungen -->
 <main id="vSet" class="hide">
+  <h2>Idee für die App</h2>
+  <textarea id="idea" placeholder="Was fällt dir auf, was fehlt, was stört?"></textarea>
+  <button class="btn sec" id="ideaBtn" style="margin-top:8px">Notieren</button>
+  <div id="ideaList" class="mut" style="margin-top:8px"></div>
   <h2>Mein Fahrzeug</h2>
   <label for="sVeh">Kennzeichen / Name</label><input id="sVeh" placeholder="z. B. W-12345A Skoda Octavia">
   <h2>Telegram</h2>
@@ -311,11 +315,23 @@ function rowOf(r){
   else if(r.t==='test')o.Typ='Test';
   return o;
 }
-async function gsSend(r){
+async function gsSend(r){return gsSendRaw(rowOf(r))}
+async function gsSendRaw(obj){
   if(!S.gs)throw new Error('Keine Tabellen-URL');
-  const body=JSON.stringify(rowOf(r));
+  const body=JSON.stringify(obj);
   try{const res=await fetch(S.gs,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body});const t=await res.text();if(!/^(ok|dup)/.test(t))throw new Error('Antwort: '+t.slice(0,80));}
   catch(e){if(e.name==='TypeError'){await fetch(S.gs,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body});return}throw e}
+}
+/* ---------- Ideen ---------- */
+let IDEAS=[];
+function renderIdeas(){$('ideaList').innerHTML=IDEAS.slice(-5).reverse().map(i=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)">${esc(fmtDT(i.at))}${(i.gs&&gsOn())||(i.tg&&tgOn())?' · nicht gesendet':''}<br><span style="color:var(--ink)">${esc(i.text)}</span></div>`).join('')+(IDEAS.length>5?`<div style="padding-top:6px">${IDEAS.length} Ideen insgesamt</div>`:'')}
+$('ideaBtn').onclick=async()=>{const t=$('idea').value.trim();if(!t)return;IDEAS.push({id:'i'+Date.now().toString(36),at:new Date().toISOString(),text:t,gs:1,tg:1});await kvSet('ideas',IDEAS);$('idea').value='';renderIdeas();toast('Idee notiert');flush()};
+async function flushIdeas(){let err='';
+  for(const i of IDEAS){
+    if(i.gs&&gsOn()){try{await gsSendRaw({kind:'idea',Zeit:fmtDT(i.at),Idee:i.text,id:i.id});i.gs=0}catch(e){err='Tabelle: '+e.message;break}}
+    if(i.tg&&tgOn()){try{await tgSend(`Idee Fahrtenbuch-App\n${i.text}\n#fahrtenbuch #idee`);i.tg=0}catch(e){err='Telegram: '+e.message;break}}
+  }
+  await kvSet('ideas',IDEAS);if(!$('vSet').classList.contains('hide'))renderIdeas();return err;
 }
 /* ---------- Outbox (Telegram + Tabelle) ---------- */
 const obAll=()=>new Promise(res=>{const out=[];const q=db.transaction('outbox').objectStore('outbox').openCursor();q.onsuccess=()=>{const c=q.result;if(c){out.push([c.key,c.value]);c.continue()}else res(out)};q.onerror=()=>res(out)});
@@ -335,6 +351,7 @@ async function flush(force){
       if(err)break;
     }
   }catch(e){err=e.message}
+  if(!err)err=await flushIdeas();
   if(err&&force)$('sOut').textContent='Fehler: '+err;
   flushing=false;updDot();return n;
 }
@@ -545,7 +562,7 @@ $('yrCsv').onclick=()=>{
 };
 
 /* ---------- Settings ---------- */
-function initSet(){$('sGs').value=S.gs||'';$('sVeh').value=S.veh;$('sTok').value=S.tok;$('sChat').value=S.chat;$('sAuto').checked=S.auto;$('sGps').checked=S.gps;$('sOut').textContent='';$('dOut').textContent=`${LOG.length} Protokolleinträge gespeichert. Letztes Backup: ${S.lastBk?fmtDT(new Date(S.lastBk).toISOString()):'noch keines'}.`}
+function initSet(){renderIdeas();$('sGs').value=S.gs||'';$('sVeh').value=S.veh;$('sTok').value=S.tok;$('sChat').value=S.chat;$('sAuto').checked=S.auto;$('sGps').checked=S.gps;$('sOut').textContent='';$('dOut').textContent=`${LOG.length} Protokolleinträge gespeichert. Letztes Backup: ${S.lastBk?fmtDT(new Date(S.lastBk).toISOString()):'noch keines'}.`}
 function readSet(){S.gs=$('sGs').value.trim();S.veh=$('sVeh').value.trim();S.tok=$('sTok').value.trim();S.chat=$('sChat').value.trim();S.auto=$('sAuto').checked;S.gps=$('sGps').checked}
 $('sSave').onclick=async()=>{readSet();await kvSet('settings',S);toast('Gespeichert');flush();show('vTrip')};
 $('sTest').onclick=async()=>{readSet();$('sOut').textContent='Sende …';try{await tgSend('Fahrtenbuch verbunden. #fahrtenbuch');$('sOut').textContent='Testnachricht gesendet.'}catch(e){$('sOut').textContent='Fehler: '+e.message}};
@@ -581,7 +598,7 @@ $('chkBtn').onclick=async()=>{const bad=await verify();$('dOut').textContent=bad
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
   S={...S,...(await kvGet('settings')||{})};
   LOG=(await allLog()).sort((a,b)=>a.seq-b.seq);
-  OPEN=await kvGet('open')||null;
+  OPEN=await kvGet('open')||null;IDEAS=await kvGet('ideas')||[];
   if(OPEN){F.other=!!OPEN.other;restoreOpen()}
   renderTrip();if(!OPEN)prefillKm();
   updDot();flush();checkBk();

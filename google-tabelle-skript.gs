@@ -13,6 +13,7 @@ function doPost(e) {
   try {
     const d = JSON.parse(e.postData.contents);
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (d.kind === 'idea') return idee(ss, d);
     const sh = ss.getSheetByName('Protokoll') || ss.insertSheet('Protokoll');
     if (sh.getLastRow() === 0) {
       sh.appendRow(SPALTEN);
@@ -32,6 +33,21 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// Entwickler-Notizen aus der App ins Blatt "Ideen"
+function idee(ss, d) {
+  const sh = ss.getSheetByName('Ideen') || ss.insertSheet('Ideen');
+  if (sh.getLastRow() === 0) {
+    sh.appendRow(['Zeit', 'Idee', 'id']);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, 3).setFontWeight('bold');
+    sh.setColumnWidth(2, 500);
+  }
+  const n = sh.getLastRow() - 1;
+  if (n > 0 && sh.getRange(2, 3, n, 1).getValues().flat().includes(d.id)) return text('dup');
+  sh.appendRow([d.Zeit, d.Idee, d.id]);
+  return text('ok');
 }
 
 function text(t) {
