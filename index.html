@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <meta name="theme-color" content="#141517">
 <title>Fahrtenbuch</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -31,6 +31,7 @@ textarea{min-height:70px;resize:vertical}
 .row>*{flex:1}
 .row .nw{flex:none}
 .btn{display:block;width:100%;border:0;border-radius:14px;padding:18px;font:700 18px/1 inherit;cursor:pointer;background:var(--acc);color:#fff;margin-top:18px}
+.btn#go{position:sticky;bottom:10px;z-index:4;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 .btn.sec{background:var(--card);color:var(--ink);font-weight:600;font-size:16px;padding:14px}
 .btn.ghost{background:none;color:var(--mut);font-weight:500;font-size:15px;padding:12px;margin-top:6px}
 .sm{border:1px solid var(--line);background:none;color:var(--ink);border-radius:10px;padding:0 12px;font:500 14px inherit;min-height:44px;cursor:pointer;white-space:nowrap}
@@ -59,7 +60,7 @@ summary::before{content:"+ "}details[open] summary::before{content:"\2212  "}
 .sum b{display:block;font-size:20px}
 .sum span{font-size:12px;color:var(--mut)}
 h2{font-size:16px;margin:22px 0 4px}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;z-index:20}
+.toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;z-index:20}
 .toast.on{opacity:1}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc);margin-left:6px;vertical-align:middle}
 .chk{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:15px;color:var(--ink)}
@@ -266,8 +267,10 @@ async function place(c){
   try{
     const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=de&lat=${c.lat}&lon=${c.lon}`);
     const j=await r.json();const a=j.address||{};
-    const street=[a.road||a.pedestrian||a.footway,a.house_number].filter(Boolean).join(' ');
-    const town=[a.postcode,a.city||a.town||a.village||a.municipality].filter(Boolean).join(' ');
+    const place=a.city||a.town||a.village||a.municipality||'';
+    const way=a.road||a.pedestrian||a.footway||a.hamlet||a.isolated_dwelling||a.locality||a.neighbourhood||a.suburb||(a.house_number?place:'');
+    const street=[way,a.house_number].filter(Boolean).join(' ');
+    const town=[a.postcode,way===place?'':place].filter(Boolean).join(' ');
     return [street,town].filter(Boolean).join(', ')||j.display_name||`${c.lat}, ${c.lon}`;
   }catch(e){return `${c.lat}, ${c.lon}`}
 }
@@ -591,6 +594,9 @@ $('bkFile').onchange=async()=>{const f=$('bkFile').files[0];if(!f)return;
   $('bkFile').value='';
 };
 $('chkBtn').onclick=async()=>{const bad=await verify();$('dOut').textContent=bad.length?`Achtung: ${bad.length} ${bad.length===1?'Eintrag':'Einträge'} verändert (Nr. ${bad.join(', ')}).`:`Alle ${LOG.length} Einträge unverändert (Hash-Kette ok).`};
+
+/* ---------- Tastatur: Feld sichtbar halten ---------- */
+document.addEventListener('focusin',e=>{const el=e.target;if(!el.matches('input,textarea'))return;setTimeout(()=>el.scrollIntoView({block:'center',behavior:'smooth'}),300)});
 
 /* ---------- Boot ---------- */
 (async()=>{
