@@ -79,6 +79,7 @@ h2{font-size:16px;margin:22px 0 4px}
 <!-- Fahrt -->
 <main id="vTrip">
   <button class="btn sec hide" id="bkDue" style="margin:4px 0 8px;font-size:14px;padding:10px">Backup fällig, jetzt sichern</button>
+  <button class="btn sec hide" id="draftBtn" style="margin:4px 0 8px;font-size:14px;padding:10px;background:#3a2a10;color:#ffcf8a"></button>
   <div id="runBox" class="run hide"><div class="t" id="runT"></div><div class="s" id="runS"></div></div>
   <div class="seg" id="kind"><button data-k="B" class="on">Betrieblich</button><button data-k="P">Privat</button></div>
   <div class="veh"><span>Fahrzeug</span><b id="vehName"></b><button class="sm" id="vehBtn">anderes Fzg.</button></div>
@@ -374,31 +375,32 @@ function setOther(on){F.other=on;$('vehOther').classList.toggle('hide',!on);$('v
   $('vehList').innerHTML=S.others.map(o=>`<option value="${esc(o)}">`).join('');if(on&&!OPEN)$('vehOtherIn').focus();prefillKm()}
 $('vehBtn').onclick=()=>{if(OPEN)return toast('Fahrzeug während der Fahrt nicht änderbar');setOther(!F.other)};
 $('vehOtherIn').oninput=prefillKm;
-function prefillKm(){if(F.mode==='run')return;const k=lastKm(curVeh());$('kmStart').value=k!=null?k:'';updDiff()}
+function prefillKm(){if(F.mode==='run'||F.draftId)return;const k=lastKm(curVeh());$('kmStart').value=k!=null?k:'';updDiff()}
 function updDiff(){const a=num($('kmStart').value),b=num($('kmEnd').value);$('diff').innerHTML=(a!=null&&b!=null)?(b>=a?`= <b>${fmtKm(b-a)} km</b>`:'<span style="color:var(--bad)">km Ende kleiner als Start</span>'):''}
 $('kmStart').oninput=updDiff;$('kmEnd').oninput=updDiff;
-document.querySelectorAll('[data-now]').forEach(b=>b.onclick=()=>{$(b.dataset.now).value=localDT(new Date());if(OPEN)saveOpen()});
-document.querySelectorAll('[data-gps]').forEach(b=>b.onclick=async()=>{await fillGps(b.dataset.gps);if(OPEN)saveOpen()});
-['purpose','note','pax','tStart','from'].forEach(id=>$(id).addEventListener('change',()=>{if(OPEN)saveOpen()}));
+document.querySelectorAll('[data-now]').forEach(b=>b.onclick=()=>{$(b.dataset.now).value=localDT(new Date());if(OPEN&&F.mode==='run')saveOpen()});
+document.querySelectorAll('[data-gps]').forEach(b=>b.onclick=async()=>{await fillGps(b.dataset.gps);if(OPEN&&F.mode==='run')saveOpen()});
+['purpose','note','pax','tStart','from','tEnd','to','kmStart'].forEach(id=>$(id).addEventListener('change',()=>{if(OPEN&&F.mode==='run')saveOpen()}));
 
 function clearForm(){['kmEnd','purpose','note','pax','tStart','tEnd'].forEach(i=>$(i).value='');setLoc('from',null);setLoc('to',null);$('err').textContent='';$('more').open=false}
 function renderTrip(){
   const m=F.mode;
   $('runBox').classList.toggle('hide',m!=='run');
-  $('fKmStart').classList.toggle('hide',m==='run');
+  $('fKmStart').classList.toggle('hide',m==='run'&&OPEN&&OPEN.kmStart!=null);
+  $('draftBtn').classList.toggle('hide',!DRAFTS.length||m==='full');$('draftBtn').textContent=DRAFTS.length===1?'1 Fahrt unvollständig: jetzt ergänzen':`${DRAFTS.length} Fahrten unvollständig: jetzt ergänzen`;
   $('fKmEnd').classList.toggle('hide',m==='idle');
   $('fTEnd').classList.toggle('hide',m==='idle');$('fTo').classList.toggle('hide',m==='idle');
   $('go').textContent=m==='idle'?'Fahrt starten':m==='run'?'Fahrt beenden':'Fahrt speichern';
   $('alt').textContent=m==='idle'?'Fahrt nachtragen':m==='run'?'Fahrt verwerfen':'Abbrechen';
-  if(m==='run'){const o=OPEN;$('runT').textContent=`${o.k==='B'?'Betrieblich':'Privat'} unterwegs seit ${fmtDT(o.tStart).slice(11)||'?'}`;$('runS').textContent=`${o.veh} · km ${fmtKm(o.kmStart)}${o.from?.txt?' · '+o.from.txt:''}`}
+  if(m==='run'){const o=OPEN;$('runT').textContent=o.stopped?`Fahrt beendet um ${fmtDT(o.tEnd).slice(11)}: km Ende eintragen`:`${o.k==='B'?'Betrieblich':'Privat'} unterwegs seit ${fmtDT(o.tStart).slice(11)||'?'}`;$('runS').textContent=`${o.veh}${o.kmStart!=null?' · km '+fmtKm(o.kmStart):''}${o.from?.txt?' · '+o.from.txt:''}${o.auto?' · automatisch erkannt':''}`}
   setKind(OPEN?OPEN.k:F.k);
   if(m!=='run')setOther(F.other);else{$('vehName').textContent=OPEN.veh;$('vehOther').classList.add('hide')}
   $('vehBtn').classList.toggle('hide',m==='run');
   $('purpList').innerHTML=S.purps.map(o=>`<option value="${esc(o)}">`).join('');
   updDiff();
 }
-function saveOpen(){if(!OPEN)return;OPEN.pax=num($('pax').value)||0;OPEN.purpose=$('purpose').value.trim();OPEN.note=$('note').value.trim();OPEN.tStart=$('tStart').value;OPEN.from=locOf('from');kvSet('open',OPEN)}
-function restoreOpen(){const o=OPEN;F.mode='run';$('kmStart').value=o.kmStart;$('purpose').value=o.purpose||'';$('note').value=o.note||'';$('pax').value=o.pax||'';$('tStart').value=o.tStart||'';setLoc('from',o.from)}
+function saveOpen(){if(!OPEN)return;if(OPEN.kmStart==null){const k=num($('kmStart').value);if(k!=null)OPEN.kmStart=k}OPEN.tEnd=$('tEnd').value;OPEN.to=locOf('to');OPEN.pax=num($('pax').value)||0;OPEN.purpose=$('purpose').value.trim();OPEN.note=$('note').value.trim();OPEN.tStart=$('tStart').value;OPEN.from=locOf('from');kvSet('open',OPEN)}
+function restoreOpen(){const o=OPEN;F.mode='run';$('kmStart').value=o.kmStart??(DRAFTS.length?'':(lastKm(o.veh)??''));$('tEnd').value=o.tEnd||'';setLoc('to',o.to);$('purpose').value=o.purpose||'';$('note').value=o.note||'';$('pax').value=o.pax||'';$('tStart').value=o.tStart||'';setLoc('from',o.from)}
 
 $('go').onclick=async()=>{
   $('err').textContent='';
@@ -431,7 +433,9 @@ $('go').onclick=async()=>{
   if(other&&!S.others.includes(d.veh)){S.others.unshift(d.veh);S.others=S.others.slice(0,8)}
   if(d.purpose&&!S.purps.includes(d.purpose)){S.purps.unshift(d.purpose);S.purps=S.purps.slice(0,30)}
   await kvSet('settings',S);
-  await append({t:'trip',d});
+  await append({t:'trip',d});S.lastK=d.k;await kvSet('settings',S);
+  if(full&&F.draftId){DRAFTS=DRAFTS.filter(x=>x.id!==F.draftId);await kvSet('drafts',DRAFTS);F.draftId=null}
+  if(full){F.mode='idle';F.other=false;clearForm();if(OPEN){F.other=!!OPEN.other;restoreOpen()}renderTrip();prefillKm();toast(`Gespeichert: ${fmtKm(d.kmEnd-d.kmStart)} km`);flush();updDot();if(DRAFTS.length)loadDraft(DRAFTS[0]);return}
   OPEN=null;await kvDel('open');F.mode='idle';F.other=false;clearForm();renderTrip();prefillKm();
   toast(`Gespeichert: ${fmtKm(d.kmEnd-d.kmStart)} km`);flush();updDot();
 };
@@ -441,8 +445,41 @@ $('alt').onclick=async()=>{
     if($('alt').dataset.c!=='1'){$('alt').dataset.c='1';$('alt').textContent='Wirklich verwerfen? Nochmal tippen';setTimeout(()=>{$('alt').dataset.c='';if(F.mode==='run')$('alt').textContent='Fahrt verwerfen'},3000);return}
     $('alt').dataset.c='';OPEN=null;await kvDel('open');
   }
-  F.mode='idle';clearForm();renderTrip();prefillKm();
+  F.mode='idle';F.draftId=null;clearForm();if(OPEN){F.other=!!OPEN.other;restoreOpen()}renderTrip();prefillKm();
 };
+
+/* ---------- Automatik (Bluetooth via MacroDroid: ?auto=start / ?auto=stop) ---------- */
+let DRAFTS=[];
+function loadDraft(dr){
+  F.mode='full';F.draftId=dr.id;clearForm();F.other=!!dr.other;F.k=dr.k;
+  if(dr.other)$('vehOtherIn').value=dr.veh;
+  const k=dr.kmStart??lastKm(dr.veh);$('kmStart').value=k??'';
+  $('tStart').value=dr.tStart||'';$('tEnd').value=dr.tEnd||'';setLoc('from',dr.from);setLoc('to',dr.to);
+  $('purpose').value=dr.purpose||'';$('note').value=dr.note||'';$('pax').value=dr.pax||'';
+  $('more').open=true;show('vTrip');renderTrip();$('fPurpose').classList.remove('hide');
+  $('err').textContent='Automatisch erkannte Fahrt: km Ende'+(dr.k==='B'?' und Zweck':'')+' ergänzen.';
+  setTimeout(()=>$('kmEnd').focus(),400);
+}
+$('draftBtn').onclick=()=>{if(DRAFTS.length)loadDraft(DRAFTS[0])};
+async function autoStart(){
+  if(OPEN&&!OPEN.stopped){toast('Fahrt läuft bereits');return}
+  if(OPEN&&OPEN.stopped){DRAFTS.push({...OPEN,id:'d'+Date.now().toString(36)});await kvSet('drafts',DRAFTS);OPEN=null;await kvDel('open')}
+  const veh=S.veh||'Mein Auto';
+  OPEN={k:S.lastK||'B',veh,other:false,kmStart:DRAFTS.length?null:lastKm(veh),purpose:'',note:'',pax:0,tStart:localDT(new Date()),from:{txt:'',lat:null,lon:null},auto:true};
+  F.other=false;clearForm();restoreOpen();await kvSet('open',OPEN);show('vTrip');toast('Fahrt automatisch gestartet');
+  if(S.gps){await fillGps('from');saveOpen();renderTrip()}
+}
+async function autoStop(){
+  if(!OPEN||OPEN.stopped){return}
+  OPEN.tEnd=localDT(new Date());OPEN.stopped=true;$('tEnd').value=OPEN.tEnd;await kvSet('open',OPEN);show('vTrip');
+  if(S.gps){await fillGps('to');saveOpen()}
+  renderTrip();toast('Fahrt beendet: km Ende eintragen');setTimeout(()=>$('kmEnd').focus(),400);
+}
+async function handleAuto(){
+  const a=new URLSearchParams(location.search).get('auto');if(!a)return;
+  history.replaceState(null,'',location.pathname);
+  if(a==='start')await autoStart();else if(a==='stop')await autoStop();
+}
 
 /* ---------- Expense ---------- */
 function initFuel(){$('eVeh').textContent=OPEN?OPEN.veh:curVeh()||S.veh||'Mein Auto';$('eDate').value=localD(new Date());const k=lastKm($('eVeh').textContent);$('eKm').value=k??'';['eLit','eAmt','eWhat'].forEach(i=>$(i).value='');$('eErr').textContent=''}
@@ -604,10 +641,10 @@ document.addEventListener('focusin',e=>{const el=e.target;if(!el.matches('input,
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
   S={...S,...(await kvGet('settings')||{})};
   LOG=(await allLog()).sort((a,b)=>a.seq-b.seq);
-  OPEN=await kvGet('open')||null;IDEAS=await kvGet('ideas')||[];
+  OPEN=await kvGet('open')||null;IDEAS=await kvGet('ideas')||[];DRAFTS=await kvGet('drafts')||[];
   if(OPEN){F.other=!!OPEN.other;restoreOpen()}
   renderTrip();if(!OPEN)prefillKm();
-  updDot();flush();checkBk();
+  updDot();flush();checkBk();await handleAuto();
   addEventListener('online',()=>flush());
   if(!S.veh)setTimeout(()=>{show('vSet');toast('Bitte zuerst dein Fahrzeug eintragen')},300);
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
