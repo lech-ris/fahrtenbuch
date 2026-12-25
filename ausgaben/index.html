@@ -83,14 +83,18 @@ label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 </main>
 
 <main id="vSet" class="hide">
-  <h2>Sicherung in Google Tabellen</h2>
-  <label for="sUrl">Web-App-URL</label><input id="sUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec">
-  <div class="row wrap"><button id="sTest">Speichern und testen</button><button id="sNow">Offene senden</button><button id="sCode">Skript kopieren</button></div>
-  <p class="mut" id="sMsg"></p>
+  <h2>Geldwechsel</h2>
+  <div class="row"><input id="xE" inputmode="decimal" autocomplete="off" placeholder="Euro gegeben" aria-label="Euro gegeben"><input id="xT" inputmode="decimal" autocomplete="off" placeholder="Baht erhalten" aria-label="Baht erhalten"></div>
+  <div class="row"><button id="xSave" style="flex:1">Wechsel sichern</button><button id="xDel" class="hide" style="color:var(--bad)">Löschen</button></div>
+  <p class="mut" id="xMsg"></p>
   <h2>Wechselkurs</h2>
   <label for="sRate">Baht für 1 Euro</label><input id="sRate" inputmode="decimal" autocomplete="off">
   <div class="row wrap"><button id="sRateGet">Tageskurs holen</button></div>
   <p class="mut" id="sRateMsg"></p>
+  <h2>Sicherung in Google Tabellen</h2>
+  <label for="sUrl">Web-App-URL</label><input id="sUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec">
+  <div class="row wrap"><button id="sTest">Speichern und testen</button><button id="sNow">Offene senden</button><button id="sCode">Skript kopieren</button></div>
+  <p class="mut" id="sMsg"></p>
   <h2>Daten</h2>
   <div class="row wrap"><button id="sCsv">CSV speichern</button></div>
   <p class="mut">Gesendete Ausgaben und Fotos bleiben auch auf diesem Handy. Wer die Browserdaten von Chrome löscht, löscht sie mit.</p>
@@ -178,7 +182,7 @@ $('cancel').onclick=reset;
 $('del').onclick=()=>{if($('del').dataset.sure!==D.id){$('del').dataset.sure=D.id;$('del').textContent='Wirklich löschen?';setTimeout(()=>{$('del').dataset.sure='';$('del').textContent='Löschen'},3000);return}
   patch(D.id,{gone:true});reset();toast('Gelöscht');sync()};
 function patch(id,o,silent){const L=all(),r=L.find(x=>x.id===id);if(!r)return;Object.assign(r,o);if(!silent){r.rev++;r.sent=0}write('items',L)}
-function edit(id){const r=all().find(x=>x.id===id);D={amt:String(r.amt).replace('.',','),cur:r.cur,cat:r.cat,zoll:r.zoll,note:r.note,pics:[...r.pics],id,when:r.d+'T'+r.t};keep();show('vMain');form();scrollTo(0,0)}
+function edit(id){const r=all().find(x=>x.id===id);if(r.x)return exEdit(r);D={amt:String(r.amt).replace('.',','),cur:r.cur,cat:r.cat,zoll:r.zoll,note:r.note,pics:[...r.pics],id,when:r.d+'T'+r.t};keep();show('vMain');form();scrollTo(0,0)}
 
 /* GPS: Sichern wartet nie. Kommt die Position später, wird sie nachgetragen. */
 let fix=null,busy=false;const waiting=new Set();
@@ -209,7 +213,9 @@ async function call(o){
   if(!j.ok)throw new Error(j.error);return j}
 const b64=b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result.split(',')[1]);f.onerror=()=>no(f.error);f.readAsDataURL(b)});
 const rowOf=r=>({Datum:r.d,Uhrzeit:r.t,Betrag:r.amt,'Währung':r.cur,Kurs:r.cur==='THB'?r.rate:'',Euro:inEur(r)==null?'':Math.round(inEur(r)*100)/100,Kategorie:r.cat,Notiz:r.note,Zoll:r.zoll?'ja':'',
-  Belege:r.pics.map(p=>r.links[p]).filter(Boolean).join('\n'),Karte:r.pos?`https://www.google.com/maps?q=${r.pos.lat},${r.pos.lon}`:'',Breite:r.pos?.lat,'Länge':r.pos?.lon,'Genauigkeit m':r.pos?.acc,Status:r.gone?'gelöscht':'',id:r.id});
+  Belege:r.pics.map(p=>r.links[p]).filter(Boolean).join('\n'),Karte:r.pos?`https://www.google.com/maps?q=${r.pos.lat},${r.pos.lon}`:'',Breite:r.pos?.lat,'Länge':r.pos?.lon,'Genauigkeit m':r.pos?.acc,Status:r.gone?'gelöscht':'',id:r.id,
+  // Beträge nur in der Notiz, damit Summen in der Tabelle den Wechsel nicht als Ausgabe zählen
+  ...(r.x?{Betrag:'','Währung':'',Euro:'',Notiz:`${eur(r.eurIn)} in ${thb(r.amt)} gewechselt`}:{})});
 let running=false,again=false,syncErr='';
 async function sync(){
   if(running){again=true;return}
@@ -232,7 +238,7 @@ async function sync(){
 /* Anzeige */
 function status(){const n=all().filter(r=>!r.sent).length,e=$('sync');e.className=syncErr?'bad':'';
   e.textContent=!S().url?'Nur auf diesem Handy':running?'Sendet':syncErr?`${n} offen: ${syncErr}`:n?`${n} noch nicht gesichert`:'Alles in Google gesichert'}
-const total=L=>{let t=0,e=0,miss=false;for(const r of L){const x=inEur(r);if(x==null)miss=true;else e+=x;if(r.cur==='THB')t+=r.amt}return{t,e,miss}};
+const total=L=>{let t=0,e=0,miss=false;for(const r of L){if(r.x)continue;const x=inEur(r);if(x==null)miss=true;else e+=x;if(r.cur==='THB')t+=r.amt}return{t,e,miss}};
 const li=r=>{const e=inEur(r);return `<button class="it" data-i="${r.id}"><span class="dot ${r.sent?'ok':''}"></span><span class="m">${esc(r.note||r.cat)}<small>${r.t} · ${esc(r.cat)}${r.zoll?' · Zoll':''}${r.pics.length?` · ${r.pics.length} Beleg${r.pics.length>1?'e':''}`:''}${r.pos?' · GPS':''}</small></span><span class="r">${r.cur==='EUR'?eur(r.amt):thb(r.amt)}${r.cur==='THB'&&e!=null?`<small>${eur(e)}</small>`:''}</span></button>`};
 function draw(){
   const L=all().filter(r=>!r.gone).sort((a,b)=>(b.d+b.t+b.at).localeCompare(a.d+a.t+a.at)),today=day(new Date()),h=total(L.filter(r=>r.d===today)),g=total(L);
@@ -245,12 +251,32 @@ function draw(){
 for(const i of ['list','zList'])$(i).onclick=e=>{const b=e.target.closest('[data-i]');if(b)edit(b.dataset.i)};
 let view='vMain';
 function show(v){view=v;for(const x of ['vMain','vZoll','vSet'])$(x).classList.toggle('hide',x!==v);$('nZoll').classList.toggle('on',v==='vZoll');$('nSet').classList.toggle('on',v==='vSet');settings();scrollTo(0,0)}
+for(const i of ['nZoll','nSet'])$(i).addEventListener('click',()=>exReset());
 $('nZoll').onclick=()=>show(view==='vZoll'?'vMain':'vZoll');$('nSet').onclick=()=>show(view==='vSet'?'vMain':'vSet');
 let tT;function toast(t){$('toast').textContent=t;$('toast').classList.remove('hide');clearTimeout(tT);tT=setTimeout(()=>$('toast').classList.add('hide'),1800)}
 
+/* Geldwechsel: setzt den Kurs für neue Ausgaben, zählt selbst nicht als Ausgabe */
+let xId=null;
+function exCalc(){const e=parse($('xE').value),t=parse($('xT').value);$('xMsg').textContent=e>0&&t>0?`Kurs: ${num(t/e,3)} Baht für 1 Euro`:'Setzt den Kurs für neue Ausgaben. Zählt nicht als Ausgabe.'}
+function exReset(){xId=null;$('xE').value=$('xT').value='';$('xSave').textContent='Wechsel sichern';$('xDel').classList.add('hide');exCalc()}
+function exEdit(r){show('vSet');xId=r.id;$('xE').value=String(r.eurIn).replace('.',',');$('xT').value=String(r.amt).replace('.',',');$('xSave').textContent='Wechsel ändern';$('xDel').classList.remove('hide');exCalc()}
+$('xE').oninput=$('xT').oninput=exCalc;
+$('xSave').onclick=()=>{const e=parse($('xE').value),t=parse($('xT').value);if(!(e>0&&t>0)){toast('Bitte Euro und Baht eingeben');return}
+  const L=all(),now=new Date(),old=xId&&L.find(r=>r.id===xId),k=+(t/e).toFixed(4);
+  const r=old||{id:uid(),at:now.toISOString(),d:day(now),t:hm(now),x:1,cur:'THB',cat:'Geldwechsel',note:'',zoll:false,pics:[],links:{},pos:null,rev:0};
+  Object.assign(r,{eurIn:e,amt:t,rate:k,sent:0});r.rev++;
+  if(!old){if(fix&&Date.now()-fix.ts<60000)r.pos=fix.pos;else waiting.add(r.id);L.push(r)}
+  try{write('items',L)}catch{toast('Speicher voll, nicht gesichert');return}
+  // Ein älterer Wechsel darf den Kurs des neuesten nicht überschreiben
+  if(!L.some(o=>o.x&&!o.gone&&o.at>r.at))setS({rate:k,manual:true});
+  exReset();fill();show('vMain');toast('Geldwechsel gesichert, Kurs '+num(k,3));if(!old&&!r.pos)locate(true);sync()};
+$('xDel').onclick=()=>{const b=$('xDel');if(b.dataset.sure!==xId){b.dataset.sure=xId;b.textContent='Wirklich löschen?';setTimeout(()=>{b.dataset.sure='';b.textContent='Löschen'},3000);return}
+  patch(xId,{gone:true});exReset();draw();show('vMain');toast('Gelöscht, der Kurs bleibt');sync()};
+exReset();
+
 /* Einstellungen */
 function settings(){const s=S();if(document.activeElement!==$('sUrl'))$('sUrl').value=s.url||'';if(document.activeElement!==$('sRate'))$('sRate').value=s.rate?String(s.rate).replace('.',','):'';
-  $('sRateMsg').textContent=!s.rate?'Noch kein Kurs. Euro wird nachgetragen, sobald einer da ist.':s.manual?'Von Hand eingetragen. Gilt für neue Ausgaben.':`Automatisch geholt am ${s.rateDay.split('-').reverse().join('.')}. Karten- und Wechselstubenkurse weichen ab.`}
+  $('sRateMsg').textContent=!s.rate?'Noch kein Kurs. Euro wird nachgetragen, sobald einer da ist.':s.manual?'Von Hand oder per Geldwechsel gesetzt. Gilt für neue Ausgaben.':`Automatisch geholt am ${s.rateDay.split('-').reverse().join('.')}. Karten- und Wechselstubenkurse weichen ab.`}
 $('sTest').onclick=async()=>{const u=$('sUrl').value.trim();
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)){$('sMsg').textContent='Die Adresse muss mit https://script.google.com/macros/s/ beginnen und mit /exec enden.';return}
   setS({url:u});$('sMsg').textContent='Teste';
