@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-visual">
+<meta name="theme-color" content="#141517">
+<title>Reisekasse</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:dark;--bg:#141517;--card:#1e2023;--line:#2e3135;--ink:#eceef0;--mut:#9aa0a6;--acc:#ff4f00;--ok:#3ccf91;--bad:#ff6b6b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{max-width:560px;margin:0 auto;padding:env(safe-area-inset-top) 12px 40px;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:11px;cursor:pointer;min-height:44px;padding:0 12px;touch-action:manipulation}
+input{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:11px;padding:0 12px;height:44px}
+input:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:0}
+svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+header{display:flex;align-items:center;height:44px}
+header .t{flex:1;font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .t b{color:var(--ink);font-size:17px}
+header button{border:0;background:none;width:44px;padding:0;display:grid;place-items:center}
+.row{display:flex;gap:6px;margin-bottom:6px}
+.row>input{flex:1}.row>button{flex:none}
+#amt{height:54px;font-size:28px;font-weight:600}
+#cur{width:64px;height:54px;font-weight:600;font-size:17px}
+#cam{width:54px;height:54px;padding:0;display:grid;place-items:center;position:relative}
+#cam i{position:absolute;top:3px;right:5px;font:700 12px system-ui;color:var(--ok)}
+.cats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}
+.cats button{padding:0;font-size:14px;white-space:nowrap}
+.on{background:var(--ink)!important;color:var(--bg)!important;border-color:var(--ink)!important}
+#save{background:var(--acc);border-color:var(--acc);color:#141517;font-weight:700;padding:0 16px}
+.st{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mut);min-height:18px}
+.st .bad{color:var(--bad)}
+.hide{display:none!important}
+.it{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 12px;margin-bottom:6px;min-height:52px}
+.it .m{flex:1}.it .m small,.mut{color:var(--mut);font-size:13px;display:block;overflow-wrap:anywhere}
+.it .r{text-align:right;font-weight:600;white-space:nowrap}.it .r small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--acc);flex:none}.dot.ok{background:var(--ok)}
+h2{font-size:14px;margin:14px 0 6px;color:var(--mut);font-weight:600;display:flex;justify-content:space-between}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+.wrap{flex-wrap:wrap;margin-top:10px}
+#pics{display:flex;gap:6px;overflow-x:auto}
+#pics button{padding:0;flex:none;margin-bottom:6px;overflow:hidden}#pics img{width:52px;height:52px;object-fit:cover;display:block}
+#toast{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 4px);max-width:536px;margin:auto;background:var(--ink);color:var(--bg);border-radius:11px;padding:8px 14px;font-weight:600;z-index:9}
+#big{position:fixed;inset:0;background:#000;z-index:8;display:flex;flex-direction:column}
+#big img{flex:1;min-height:0;width:100%;object-fit:contain}#big .row{padding:8px;margin:0}
+</style>
+</head>
+<body>
+<header>
+  <div class="t" id="sum"></div>
+  <button id="nZoll" aria-label="Zoll-Liste"><svg viewBox="0 0 24 24"><path d="M4 8h16v12H4zM9 8V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3M4 13h16"/></svg></button>
+  <button id="nSet" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+</header>
+
+<main id="vMain">
+  <form id="f" autocomplete="off">
+    <div class="row">
+      <input id="amt" inputmode="decimal" enterkeyhint="done" placeholder="0" aria-label="Betrag">
+      <button type="button" id="cur" aria-label="Währung wechseln"></button>
+      <button type="button" id="cam" aria-label="Beleg fotografieren"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><i id="camN"></i></button>
+    </div>
+    <div class="cats" id="cats"></div>
+    <div class="row">
+      <input id="note" enterkeyhint="done" placeholder="Notiz (optional)" aria-label="Notiz">
+      <button id="save">Sichern</button>
+    </div>
+    <div id="ed" class="hide">
+      <div class="row"><input type="datetime-local" id="when" aria-label="Zeitpunkt"><button type="button" id="gal">Galerie</button></div>
+      <div class="row"><button type="button" id="cancel" style="flex:1">Abbrechen</button><button type="button" id="del" style="flex:1;color:var(--bad)">Löschen</button></div>
+    </div>
+    <div id="pics"></div>
+  </form>
+  <div class="st"><span id="gps"></span><span id="sync"></span></div>
+  <div id="list"></div>
+</main>
+
+<main id="vZoll" class="hide">
+  <div id="zList"></div>
+  <p class="mut">Freigrenze bei Flugreisen: 430 € pro Person, unter 15 Jahren 175 €. Die Grenzen lassen sich nicht zusammenlegen: Kostet ein einzelnes Stück mehr, zählt sein ganzer Wert. Für Alkohol, Tabak und Medikamente gelten eigene Mengen. <a style="color:inherit" target="_blank" rel="noopener" href="https://www.zoll.de/DE/Privatpersonen/Reisen/Rueckkehr-aus-einem-Nicht-EU-Staat/Zoll-und-Steuern/Reisefreimengen/reisefreimengen.html">zoll.de</a></p>
+</main>
+
+<main id="vSet" class="hide">
+  <h2>Sicherung in Google Tabellen</h2>
+  <label for="sUrl">Web-App-URL</label><input id="sUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec">
+  <div class="row wrap"><button id="sTest">Speichern und testen</button><button id="sNow">Offene senden</button><button id="sCode">Skript kopieren</button></div>
+  <p class="mut" id="sMsg"></p>
+  <h2>Wechselkurs</h2>
+  <label for="sRate">Baht für 1 Euro</label><input id="sRate" inputmode="decimal" autocomplete="off">
+  <div class="row wrap"><button id="sRateGet">Tageskurs holen</button></div>
+  <p class="mut" id="sRateMsg"></p>
+  <h2>Daten</h2>
+  <div class="row wrap"><button id="sCsv">CSV speichern</button></div>
+  <p class="mut">Gesendete Ausgaben und Fotos bleiben auch auf diesem Handy. Wer die Browserdaten von Chrome löscht, löscht sie mit.</p>
+</main>
+
+<div id="big" class="hide"><img alt="Beleg" id="bigI"><div class="row"><button id="bigX" style="flex:1">Schließen</button><button id="bigD" style="color:var(--bad)">Foto entfernen</button></div></div>
+<div id="toast" class="hide" role="status"></div>
+<input type="file" id="fCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="fGal" accept="image/*" multiple hidden>
+
+<script>
+'use strict';
+const $=i=>document.getElementById(i),K='reisekasse:',CATS=['Essen','Transport','Hotel','Ausflug','Einkauf','Gesundheit','Sonstiges'];
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(K+k))??d}catch{return d}};
+const write=(k,v)=>localStorage.setItem(K+k,JSON.stringify(v));
+const S=()=>read('set',{}),setS=o=>write('set',{...S(),...o});
+const all=()=>read('items',[]);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const p2=n=>String(n).padStart(2,'0');
+const day=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()),hm=d=>p2(d.getHours())+':'+p2(d.getMinutes());
+const num=(n,d)=>n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const thb=n=>num(n,Number.isInteger(n)?0:2)+' ฿',eur=n=>num(n,2)+' €';
+const inEur=r=>r.cur==='EUR'?r.amt:r.rate?r.amt/r.rate:null;
+// Letztes Trennzeichen mit 1-2 Ziffern dahinter ist das Komma, alles andere sind Tausenderpunkte
+function parse(s){s=s.replace(/\s/g,'');const m=s.match(/^([\d.,]*?)(?:[.,](\d{1,2}))?$/);if(!m)return NaN;return +(m[1].replace(/[.,]/g,'')+'.'+(m[2]||'0'))}
+
+/* Fotos: IndexedDB */
+let dbP;
+const idb=()=>dbP??=new Promise((ok,no)=>{const r=indexedDB.open('reisekasse-fotos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function px(mode,fn){const d=await idb();return new Promise((ok,no)=>{const t=d.transaction('p',mode),r=fn(t.objectStore('p'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})}
+async function shrink(file){
+  const b=await createImageBitmap(file),k=Math.min(1,1800/Math.max(b.width,b.height)),c=document.createElement('canvas');
+  c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close();
+  const o=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));if(!o)throw new Error('Foto nicht lesbar');return o}
+
+/* Eingabe. Der Entwurf wird laufend gesichert, weil Android die App während der Kamera beenden kann. */
+const EMPTY={amt:'',cur:'THB',cat:'',zoll:false,note:'',pics:[],id:null,when:''};
+let D={...EMPTY,...read('draft',{})};
+const keep=()=>write('draft',D);
+function form(){
+  $('amt').value=D.amt;$('note').value=D.note;$('cur').textContent=D.cur==='EUR'?'€':'฿';
+  $('cats').innerHTML=CATS.map(c=>`<button type="button" data-c="${c}" class="${D.cat===c?'on':''}" aria-pressed="${D.cat===c}">${c}</button>`).join('')+`<button type="button" data-z class="${D.zoll?'on':''}" aria-pressed="${D.zoll}">Zoll</button>`;
+  $('ed').classList.toggle('hide',!D.id);$('when').value=D.when;$('save').textContent=D.id?'Ändern':'Sichern';
+  $('camN').textContent=D.pics.length||'';pics()}
+let urls=[],picRun=0;
+async function pics(){
+  const run=++picRun,out=[];
+  for(const id of D.pics){const b=await px('readonly',s=>s.get(id)).catch(()=>null);if(b)out.push([id,b])}
+  if(run!==picRun)return;
+  urls.forEach(URL.revokeObjectURL);urls=[];
+  $('pics').innerHTML=out.map(([id,b])=>{const u=URL.createObjectURL(b);urls.push(u);return `<button type="button" data-p="${id}" aria-label="Beleg ansehen"><img alt="" src="${u}"></button>`}).join('')}
+// Antippen darf die Tastatur nicht schließen
+for(const i of ['cats','cur','save'])$(i).addEventListener('pointerdown',e=>e.preventDefault());
+$('cats').onclick=e=>{const b=e.target.closest('button');if(!b)return;if('z' in b.dataset)D.zoll=!D.zoll;else D.cat=D.cat===b.dataset.c?'':b.dataset.c;keep();form()};
+$('cur').onclick=()=>{D.cur=D.cur==='EUR'?'THB':'EUR';keep();form()};
+$('amt').oninput=()=>{D.amt=$('amt').value;keep();locate()};
+$('note').oninput=()=>{D.note=$('note').value;keep()};
+$('when').oninput=()=>{D.when=$('when').value;keep()};
+$('cam').onclick=()=>$('fCam').click();$('gal').onclick=()=>$('fGal').click();
+$('fCam').onchange=$('fGal').onchange=async e=>{
+  const fs=[...e.target.files];e.target.value='';locate();
+  for(const f of fs)try{const b=await shrink(f),id=uid();await px('readwrite',s=>s.put(b,id));D.pics=[...D.pics,id];keep()}catch(x){toast('Foto nicht gespeichert: '+x.message)}
+  form()};
+$('pics').onclick=async e=>{const b=e.target.closest('button');if(!b)return;$('bigI').src=b.querySelector('img').src;$('big').dataset.id=b.dataset.p;$('big').classList.remove('hide')};
+$('bigX').onclick=()=>$('big').classList.add('hide');
+$('bigD').onclick=()=>{D.pics=D.pics.filter(p=>p!==$('big').dataset.id);keep();$('big').classList.add('hide');form()};
+$('f').onsubmit=e=>{
+  e.preventDefault();
+  const amt=parse(D.amt);
+  if(!(amt>0)){toast('Bitte einen Betrag eingeben');$('amt').focus();return}
+  const L=all(),old=D.id&&L.find(r=>r.id===D.id),now=new Date();
+  const r=old||{id:uid(),at:now.toISOString(),d:day(now),t:hm(now),rate:null,pos:null,links:{},rev:0};
+  Object.assign(r,{amt,cur:D.cur,cat:D.cat||'Sonstiges',zoll:D.zoll,note:D.note.trim(),pics:D.pics});
+  if(r.cur==='THB'&&!r.rate)r.rate=S().rate||null;
+  if(old&&D.when){r.d=D.when.slice(0,10);r.t=D.when.slice(11,16)}
+  if(!old){if(fix&&Date.now()-fix.ts<60000)r.pos=fix.pos;else waiting.add(r.id);L.push(r)}
+  r.rev++;r.sent=0;
+  try{write('items',L)}catch(x){toast('Speicher voll, nicht gesichert');return}
+  reset();toast((old?'Geändert: ':'Gesichert: ')+(r.cur==='EUR'?eur(amt):thb(amt)));
+  if(!old&&!r.pos)locate(true);
+  sync()};
+function reset(){D={...EMPTY,pics:[],cur:D.cur};keep();form();draw()}
+$('cancel').onclick=reset;
+$('del').onclick=()=>{if($('del').dataset.sure!==D.id){$('del').dataset.sure=D.id;$('del').textContent='Wirklich löschen?';setTimeout(()=>{$('del').dataset.sure='';$('del').textContent='Löschen'},3000);return}
+  patch(D.id,{gone:true});reset();toast('Gelöscht');sync()};
+function patch(id,o,silent){const L=all(),r=L.find(x=>x.id===id);if(!r)return;Object.assign(r,o);if(!silent){r.rev++;r.sent=0}write('items',L)}
+function edit(id){const r=all().find(x=>x.id===id);D={amt:String(r.amt).replace('.',','),cur:r.cur,cat:r.cat,zoll:r.zoll,note:r.note,pics:[...r.pics],id,when:r.d+'T'+r.t};keep();show('vMain');form();scrollTo(0,0)}
+
+/* GPS: Sichern wartet nie. Kommt die Position später, wird sie nachgetragen. */
+let fix=null,busy=false;const waiting=new Set();
+const gpsT=t=>$('gps').textContent=t;
+function locate(force){
+  if(!navigator.geolocation)return gpsT('GPS nicht verfügbar');
+  if(busy||(!force&&fix&&Date.now()-fix.ts<30000))return;
+  busy=true;if(!fix)gpsT('GPS sucht');
+  navigator.geolocation.getCurrentPosition(p=>{
+    busy=false;fix={ts:Date.now(),pos:{lat:+p.coords.latitude.toFixed(5),lon:+p.coords.longitude.toFixed(5),acc:Math.round(p.coords.accuracy)}};
+    gpsT('GPS ± '+fix.pos.acc+' m');
+    if(waiting.size){for(const id of waiting)patch(id,{pos:fix.pos});waiting.clear();draw();sync()}
+  },e=>{busy=false;waiting.clear();gpsT(e.code===1?'GPS nicht erlaubt':'Kein GPS-Signal')},{enableHighAccuracy:true,timeout:20000,maximumAge:15000})}
+
+/* Kurs */
+async function rate(force){
+  const s=S();if(!force&&(s.manual||s.rateDay===day(new Date())))return;
+  try{const r=await fetch('https://api.frankfurter.dev/v2/rate/eur/thb'),j=await r.json();if(!(j.rate>0))throw new Error('keine Antwort');
+    setS({rate:j.rate,rateDay:day(new Date()),manual:false});fill()}
+  catch(e){if(force)toast('Kurs nicht geladen, bitte von Hand eintragen')}
+  settings()}
+function fill(){const x=S().rate,L=all();let n=0;for(const r of L)if(r.cur==='THB'&&!r.rate){r.rate=x;r.rev++;r.sent=0;n++}if(n){write('items',L);sync()}draw()}
+
+/* Sicherung: erst Fotos, dann Zeilen. Erledigt ist nur, was das Skript bestätigt. */
+async function call(o){
+  const r=await fetch(S().url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o)}),t=await r.text();
+  let j;try{j=JSON.parse(t)}catch{throw new Error('Antwort ist nicht vom Skript. Zugriff auf "Jeder" gestellt?')}
+  if(!j.ok)throw new Error(j.error);return j}
+const b64=b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result.split(',')[1]);f.onerror=()=>no(f.error);f.readAsDataURL(b)});
+const rowOf=r=>({Datum:r.d,Uhrzeit:r.t,Betrag:r.amt,'Währung':r.cur,Kurs:r.cur==='THB'?r.rate:'',Euro:inEur(r)==null?'':Math.round(inEur(r)*100)/100,Kategorie:r.cat,Notiz:r.note,Zoll:r.zoll?'ja':'',
+  Belege:r.pics.map(p=>r.links[p]).filter(Boolean).join('\n'),Karte:r.pos?`https://www.google.com/maps?q=${r.pos.lat},${r.pos.lon}`:'',Breite:r.pos?.lat,'Länge':r.pos?.lon,'Genauigkeit m':r.pos?.acc,Status:r.gone?'gelöscht':'',id:r.id});
+let running=false,again=false,syncErr='';
+async function sync(){
+  if(running){again=true;return}
+  if(!S().url||!navigator.onLine){status();return}
+  running=true;syncErr='';status();
+  try{do{again=false;
+    for(const r of all().filter(r=>!r.sent&&!r.gone))for(const p of r.pics)if(!r.links[p]){
+      const b=await px('readonly',s=>s.get(p));if(!b)continue;
+      const j=await call({kind:'foto',name:`${r.d}_${r.id}_${p}.jpg`,daten:await b64(b)});
+      const cur=all().find(x=>x.id===r.id);patch(r.id,{links:{...cur.links,[p]:j.url}},true)}
+    let q;while((q=all().filter(r=>!r.sent).slice(0,40)).length){
+      const j=await call({kind:'zeilen',zeilen:q.map(rowOf)}),L=all();let n=0;
+      if(!j.ids?.length)throw new Error('Tabelle hat nichts bestätigt');
+      for(const s of q){const r=L.find(x=>x.id===s.id);if(r&&j.ids.includes(r.id)&&r.rev===s.rev){r.sent=1;n++}}
+      write('items',L);if(!n){again=true;break}}
+  }while(again)}
+  catch(e){syncErr=e.name==='TypeError'?'Keine Verbindung':e.message}
+  running=false;draw()}
+
+/* Anzeige */
+function status(){const n=all().filter(r=>!r.sent).length,e=$('sync');e.className=syncErr?'bad':'';
+  e.textContent=!S().url?'Nur auf diesem Handy':running?'Sendet':syncErr?`${n} offen: ${syncErr}`:n?`${n} noch nicht gesichert`:'Alles in Google gesichert'}
+const total=L=>{let t=0,e=0,miss=false;for(const r of L){const x=inEur(r);if(x==null)miss=true;else e+=x;if(r.cur==='THB')t+=r.amt}return{t,e,miss}};
+const li=r=>{const e=inEur(r);return `<button class="it" data-i="${r.id}"><span class="dot ${r.sent?'ok':''}"></span><span class="m">${esc(r.note||r.cat)}<small>${r.t} · ${esc(r.cat)}${r.zoll?' · Zoll':''}${r.pics.length?` · ${r.pics.length} Beleg${r.pics.length>1?'e':''}`:''}${r.pos?' · GPS':''}</small></span><span class="r">${r.cur==='EUR'?eur(r.amt):thb(r.amt)}${r.cur==='THB'&&e!=null?`<small>${eur(e)}</small>`:''}</span></button>`};
+function draw(){
+  const L=all().filter(r=>!r.gone).sort((a,b)=>(b.d+b.t+b.at).localeCompare(a.d+a.t+a.at)),today=day(new Date()),h=total(L.filter(r=>r.d===today)),g=total(L);
+  $('sum').innerHTML=`Heute <b>${eur(h.e)}</b> · gesamt ${eur(g.e)}`+(g.miss?' (ohne Kurs)':'');
+  let last='',o='';for(const r of L){if(r.d!==last){last=r.d;const s=total(L.filter(x=>x.d===last));o+=`<h2><span>${last===today?'Heute':new Date(last+'T12:00').toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'short'})}</span><span>${eur(s.e)}</span></h2>`}o+=li(r)}
+  $('list').innerHTML=o;
+  const z=L.filter(r=>r.zoll),zs=total(z);
+  $('zList').innerHTML=`<h2><span>Für den Zoll markiert</span><span>${eur(zs.e)}</span></h2>`+(z.map(li).join('')||'<p class="mut">Noch nichts markiert. Tippe beim Erfassen auf "Zoll", wenn du die Ware mit nach Hause nimmst.</p>');
+  status()}
+for(const i of ['list','zList'])$(i).onclick=e=>{const b=e.target.closest('[data-i]');if(b)edit(b.dataset.i)};
+let view='vMain';
+function show(v){view=v;for(const x of ['vMain','vZoll','vSet'])$(x).classList.toggle('hide',x!==v);$('nZoll').classList.toggle('on',v==='vZoll');$('nSet').classList.toggle('on',v==='vSet');settings();scrollTo(0,0)}
+$('nZoll').onclick=()=>show(view==='vZoll'?'vMain':'vZoll');$('nSet').onclick=()=>show(view==='vSet'?'vMain':'vSet');
+let tT;function toast(t){$('toast').textContent=t;$('toast').classList.remove('hide');clearTimeout(tT);tT=setTimeout(()=>$('toast').classList.add('hide'),1800)}
+
+/* Einstellungen */
+function settings(){const s=S();if(document.activeElement!==$('sUrl'))$('sUrl').value=s.url||'';if(document.activeElement!==$('sRate'))$('sRate').value=s.rate?String(s.rate).replace('.',','):'';
+  $('sRateMsg').textContent=!s.rate?'Noch kein Kurs. Euro wird nachgetragen, sobald einer da ist.':s.manual?'Von Hand eingetragen. Gilt für neue Ausgaben.':`Automatisch geholt am ${s.rateDay.split('-').reverse().join('.')}. Karten- und Wechselstubenkurse weichen ab.`}
+$('sTest').onclick=async()=>{const u=$('sUrl').value.trim();
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)){$('sMsg').textContent='Die Adresse muss mit https://script.google.com/macros/s/ beginnen und mit /exec enden.';return}
+  setS({url:u});$('sMsg').textContent='Teste';
+  try{const j=await call({kind:'test'});$('sMsg').innerHTML=`Verbunden. <a style="color:inherit" target="_blank" rel="noopener" href="${esc(j.url)}">Tabelle öffnen</a>`;sync()}catch(e){$('sMsg').textContent='Klappt noch nicht: '+(e.name==='TypeError'?'keine Verbindung oder Zugriff nicht auf "Jeder"':e.message)}};
+$('sNow').onclick=async()=>{await sync();$('sMsg').textContent=$('sync').textContent};
+$('sCode').onclick=async()=>{try{const r=await fetch('google-tabelle-skript.gs');if(!r.ok)throw 0;await navigator.clipboard.writeText(await r.text());$('sMsg').textContent='Skript kopiert.'}catch{$('sMsg').textContent='Kopieren ging nicht.'}};
+$('sRate').onchange=()=>{const v=+$('sRate').value.replace(',','.');if(v>0){setS({rate:v,manual:true});fill();settings()}else toast('Kurs ungültig')};
+$('sRateGet').onclick=()=>rate(true);
+$('sCsv').onclick=()=>{const L=all().filter(r=>!r.gone).map(rowOf),H=Object.keys(rowOf({pics:[],links:{},amt:0})),q=v=>{v=v==null?'':typeof v==='number'?String(v).replace('.',','):String(v);if(/^[=+\-@]/.test(v)&&isNaN(v.replace(',','.')))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+[H,...L.map(o=>H.map(h=>o[h]))].map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv'}));a.download=`reisekasse-${day(new Date())}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9999)};
+
+form();draw();locate();rate();sync();
+addEventListener('online',()=>{rate();sync()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){draw();locate();rate();sync()}});
+navigator.storage?.persist?.();
+if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost')navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
