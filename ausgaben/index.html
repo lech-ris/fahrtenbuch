@@ -23,7 +23,8 @@ header .t b{color:var(--ink);font-size:17px}
 header button{border:0;background:none;width:44px;padding:0;display:grid;place-items:center}
 .row{display:flex;gap:6px;margin-bottom:6px}
 .row>input{flex:1}.row>button{flex:none}
-#amt{height:54px;font-size:28px;font-weight:600}
+#amt{height:54px;font-size:24px;font-weight:600;padding:0 10px}
+#conv{flex:none;width:76px;align-self:center;text-align:right;font-size:14px;line-height:1.2;color:var(--mut);overflow-wrap:anywhere}
 #cur{width:64px;height:54px;font-weight:600;font-size:17px}
 #cam{width:54px;height:54px;padding:0;display:grid;place-items:center;position:relative}
 #cam i{position:absolute;top:3px;right:5px;font:700 12px system-ui;color:var(--ok)}
@@ -59,6 +60,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
   <form id="f" autocomplete="off">
     <div class="row">
       <input id="amt" inputmode="decimal" enterkeyhint="done" placeholder="0" aria-label="Betrag">
+      <output id="conv" for="amt" aria-label="Umgerechnet"></output>
       <button type="button" id="cur" aria-label="Währung wechseln"></button>
       <button type="button" id="cam" aria-label="Beleg fotografieren"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><i id="camN"></i></button>
     </div>
@@ -131,6 +133,10 @@ async function shrink(file){
   c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close();
   const o=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));if(!o)throw new Error('Foto nicht lesbar');return o}
 
+/* Umgerechneter Betrag neben der Eingabe. Beim Bearbeiten gilt der Kurs der Ausgabe. */
+function conv(){const a=parse(D.amt),k=(D.id&&all().find(r=>r.id===D.id)?.rate)||S().rate;
+  $('conv').textContent=!(a>0)?'':!k?'kein Kurs':D.cur==='EUR'?num(a*k,0)+' ฿':eur(a/k)}
+
 /* Eingabe. Der Entwurf wird laufend gesichert, weil Android die App während der Kamera beenden kann. */
 const EMPTY={amt:'',cur:'THB',cat:'',zoll:false,note:'',pics:[],id:null,when:''};
 let D={...EMPTY,...read('draft',{})};
@@ -139,7 +145,7 @@ function form(){
   $('amt').value=D.amt;$('note').value=D.note;$('cur').textContent=D.cur==='EUR'?'€':'฿';
   $('cats').innerHTML=CATS.map(c=>`<button type="button" data-c="${c}" class="${D.cat===c?'on':''}" aria-pressed="${D.cat===c}">${c}</button>`).join('')+`<button type="button" data-z class="${D.zoll?'on':''}" aria-pressed="${D.zoll}">Zoll</button>`;
   $('ed').classList.toggle('hide',!D.id);$('when').value=D.when;$('save').textContent=D.id?'Ändern':'Sichern';
-  $('camN').textContent=D.pics.length||'';pics()}
+  $('camN').textContent=D.pics.length||'';conv();pics()}
 let urls=[],picRun=0;
 async function pics(){
   const run=++picRun,out=[];
@@ -151,7 +157,7 @@ async function pics(){
 for(const i of ['cats','cur','save'])$(i).addEventListener('pointerdown',e=>e.preventDefault());
 $('cats').onclick=e=>{const b=e.target.closest('button');if(!b)return;if('z' in b.dataset)D.zoll=!D.zoll;else D.cat=D.cat===b.dataset.c?'':b.dataset.c;keep();form()};
 $('cur').onclick=()=>{D.cur=D.cur==='EUR'?'THB':'EUR';keep();form()};
-$('amt').oninput=()=>{D.amt=$('amt').value;keep();locate()};
+$('amt').oninput=()=>{D.amt=$('amt').value;keep();conv();locate()};
 $('note').oninput=()=>{D.note=$('note').value;keep()};
 $('when').oninput=()=>{D.when=$('when').value;keep()};
 $('cam').onclick=()=>$('fCam').click();$('gal').onclick=()=>$('fGal').click();
@@ -247,7 +253,7 @@ function draw(){
   $('list').innerHTML=o;
   const z=L.filter(r=>r.zoll),zs=total(z);
   $('zList').innerHTML=`<h2><span>Für den Zoll markiert</span><span>${eur(zs.e)}</span></h2>`+(z.map(li).join('')||'<p class="mut">Noch nichts markiert. Tippe beim Erfassen auf "Zoll", wenn du die Ware mit nach Hause nimmst.</p>');
-  status()}
+  conv();status()}
 for(const i of ['list','zList'])$(i).onclick=e=>{const b=e.target.closest('[data-i]');if(b)edit(b.dataset.i)};
 let view='vMain';
 function show(v){view=v;for(const x of ['vMain','vZoll','vSet'])$(x).classList.toggle('hide',x!==v);$('nZoll').classList.toggle('on',v==='vZoll');$('nSet').classList.toggle('on',v==='vSet');settings();scrollTo(0,0)}
