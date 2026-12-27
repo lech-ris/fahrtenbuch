@@ -31,7 +31,6 @@ header button{border:0;background:none;width:44px;padding:0;display:grid;place-i
 .cats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}
 .cats button{padding:0;font-size:14px;white-space:nowrap}
 .on{background:var(--ink)!important;color:var(--bg)!important;border-color:var(--ink)!important}
-#neg{width:44px;padding:0;font-size:20px}
 #save{background:var(--acc);border-color:var(--acc);color:#141517;font-weight:700;padding:0 16px}
 .st{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mut);min-height:18px}
 .st .bad{color:var(--bad)}
@@ -68,7 +67,6 @@ label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
     <div class="cats" id="cats"></div>
     <div class="row">
       <input id="note" enterkeyhint="done" placeholder="Notiz (optional)" aria-label="Notiz">
-      <button type="button" id="neg" aria-label="Vorzeichen wechseln, für Korrekturen">±</button>
       <button id="save">Sichern</button>
     </div>
     <div id="ed" class="hide">
@@ -137,7 +135,6 @@ async function shrink(file){
 
 /* Umgerechneter Betrag neben der Eingabe. Beim Bearbeiten gilt der Kurs der Ausgabe. */
 function conv(){const a=parse(D.amt),k=(D.id&&all().find(r=>r.id===D.id)?.rate)||S().rate;
-  $('neg').classList.toggle('on',/^\s*[-−]/.test(D.amt));
   $('conv').textContent=!a?'':!k?'kein Kurs':D.cur==='EUR'?num(a*k,0)+' ฿':eur(a/k)}
 
 /* Eingabe. Der Entwurf wird laufend gesichert, weil Android die App während der Kamera beenden kann. */
@@ -157,10 +154,9 @@ async function pics(){
   urls.forEach(URL.revokeObjectURL);urls=[];
   $('pics').innerHTML=out.map(([id,b])=>{const u=URL.createObjectURL(b);urls.push(u);return `<button type="button" data-p="${id}" aria-label="Beleg ansehen"><img alt="" src="${u}"></button>`}).join('')}
 // Antippen darf die Tastatur nicht schließen
-for(const i of ['cats','cur','save','neg'])$(i).addEventListener('pointerdown',e=>e.preventDefault());
+for(const i of ['cats','cur','save'])$(i).addEventListener('pointerdown',e=>e.preventDefault());
 $('cats').onclick=e=>{const b=e.target.closest('button');if(!b)return;if('z' in b.dataset)D.zoll=!D.zoll;else D.cat=D.cat===b.dataset.c?'':b.dataset.c;keep();form()};
 $('cur').onclick=()=>{D.cur=D.cur==='EUR'?'THB':'EUR';keep();form()};
-$('neg').onclick=()=>{D.amt=/^\s*[-−]/.test(D.amt)?D.amt.replace(/^\s*[-−]/,''):'-'+D.amt;keep();$('amt').value=D.amt;conv();$('amt').focus()};
 $('amt').oninput=()=>{D.amt=$('amt').value;keep();conv();locate()};
 $('note').oninput=()=>{D.note=$('note').value;keep()};
 $('when').oninput=()=>{D.when=$('when').value;keep()};
