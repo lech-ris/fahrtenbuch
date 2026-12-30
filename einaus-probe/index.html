@@ -62,6 +62,9 @@ li button{width:100%;min-height:52px;display:flex;justify-content:space-between;
 li small{display:block;color:var(--mute);font-size:13px}
 li b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .plus{color:var(--plus)}
+#fb{grid-column:1/-1}
+textarea{display:block;width:100%;margin-top:10px;font:inherit;font-size:17px;color:inherit;border:1px solid var(--line);border-radius:12px;background:var(--key);padding:12px;resize:vertical}
+#fb .links{margin-top:10px}
 .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
 .btn{min-height:46px;padding:0 16px;border-radius:12px;background:var(--key);font-weight:600}
 .main{background:var(--go);color:var(--goink)}
@@ -103,6 +106,12 @@ label.chk input{width:24px;height:24px;min-height:0;-webkit-appearance:auto;appe
     <div class="links"><button class="btn" id="fixbtn">Feste Beträge</button><button class="btn" id="clear"></button></div>
     <p class="note" id="note"></p>
   </section>
+  <section id="fb" aria-labelledby="fbh">
+    <h2 id="fbh">Notiz an den Entwickler</h2>
+    <p class="note" id="fbinfo">Was stört, was fehlt, was wäre besser? Der Text bleibt auf diesem Gerät, bis du ihn teilst.</p>
+    <textarea id="msg" rows="5" aria-labelledby="fbh" aria-describedby="fbinfo" placeholder="Zum Beispiel: Kategorie fehlt"></textarea>
+    <div class="links"><button class="btn main" id="share">Teilen</button><button class="btn" id="msgclear">Leeren</button></div>
+  </section>
 </main>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" hidden><span></span><button id="undo">Rückgängig</button></div>
@@ -138,12 +147,13 @@ function sample(){
     tx:[t(0,480,'b','Essen'),t(1,2360,'k','Essen'),t(2,1450,'b','Ausgehen'),t(4,3999,'k','Kleidung'),t(5,1890,'k','Unterwegs'),{id:uid(),d:back(6),t:'u',c:5000,a:'k'},t(8,3120,'k','Essen'),t(11,895,'k','Gesundheit')],
     fix:[{id:uid(),n:'Lohn',t:'i',c:115000,cat:'Lohn',day:1,done:pm},{id:uid(),n:'Miete',t:'e',c:42000,cat:'Wohnen',day:3,done:pm},{id:uid(),n:'Handy',t:'e',c:1499,cat:'Abos',day:15,done:pm},{id:uid(),n:'Fitnessstudio',t:'e',c:2990,cat:'Gesundheit',day:31,done:pm}]};
 }
-let st,prevState=null,timer;
+let st,prevState=null,oldMsg=null,timer;
+const MSG='einaus-probe-notiz';
 let ui={amt:'',mode:'e',acct:'k',date:null,off:0,sheet:null};
 function load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return null}
 function store(){try{localStorage.setItem(KEY,JSON.stringify(st));$('warn').hidden=true;return true}catch(e){$('warn').hidden=false;return false}}
 // Jede Änderung läuft hier durch: speichern, zeichnen, Rückgängig anbieten
-function change(msg,fn){prevState=JSON.stringify(st);fn();const ok=store();draw();toast(ok?msg:'Nicht gespeichert: '+msg,true)}
+function change(msg,fn){oldMsg=null;prevState=JSON.stringify(st);fn();const ok=store();draw();toast(ok?msg:'Nicht gespeichert: '+msg,true)}
 function toast(m,undo){const t=$('toast');t.firstElementChild.textContent=m;$('undo').hidden=!undo;t.hidden=false;clearTimeout(timer);timer=setTimeout(()=>t.hidden=true,undo?7000:2500)}
 // Feste Beträge nachbuchen, auch für Monate ohne App-Besuch
 function due(){
@@ -260,7 +270,7 @@ $('bk').onclick=()=>sheet({k:'abgl',a:'k'});$('bb').onclick=()=>sheet({k:'abgl',
 $('prev').onclick=()=>{ui.off--;draw()};$('next').onclick=()=>{ui.off++;draw()};
 $('fixbtn').onclick=()=>sheet({k:'fix'});
 $('clear').onclick=()=>change('Alles gelöscht',()=>{st={demo:false,start:{k:0,b:0},tx:[],fix:[]};ui.off=0});
-$('undo').onclick=()=>{if(prevState){st=JSON.parse(prevState);prevState=null;store();draw();toast('Rückgängig gemacht')}};
+$('undo').onclick=()=>{if(oldMsg!==null){$('msg').value=oldMsg;oldMsg=null;keepMsg();toast('Rückgängig gemacht')}else if(prevState){st=JSON.parse(prevState);prevState=null;store();draw();toast('Rückgängig gemacht')}};
 const D=$('dlg');
 D.addEventListener('close',()=>{ui.sheet=null});
 D.addEventListener('submit',e=>{e.preventDefault();submit()});
@@ -278,14 +288,27 @@ D.addEventListener('click',e=>{
   }
 });
 addEventListener('keydown',e=>{
-  if(D.open||e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='INPUT')return;
+  if(D.open||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA)$/.test(e.target.tagName))return;
   if(/^[0-9]$/.test(e.key))press(e.key);else if(e.key===','||e.key==='.')press(',');else if(e.key==='Backspace')press('<');
 });
+// Notiz: bei jedem Tastendruck sichern, erst nach dem Teilen kommt sie an
+function keepMsg(){try{localStorage.setItem(MSG,$('msg').value)}catch(e){$('warn').hidden=false}}
+$('msg').addEventListener('input',keepMsg);
+$('share').onclick=async()=>{
+  const text=$('msg').value.trim();
+  if(!text){toast('Erst eine Notiz schreiben');$('msg').focus();return}
+  const full='Notiz zur EinAus-App:\n'+text;
+  if(navigator.share){try{await navigator.share({text:full});return}catch(e){if(e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(full);toast('Notiz kopiert, jetzt in eine Nachricht einfügen')}
+  catch(e){$('msg').focus();$('msg').select();toast('Bitte den markierten Text kopieren')}
+};
+$('msgclear').onclick=()=>{if(!$('msg').value)return;const t=$('msg').value;$('msg').value='';keepMsg();oldMsg=t;toast('Notiz geleert',true)};
 addEventListener('storage',e=>{if(e.key===KEY){const n=load();if(n){st=n;prevState=null;draw()}}});
 function wake(){const n=load();if(n)st=n;if(due())store();draw()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
 function start(d){
   if(d?.ui)Object.assign(ui,d.ui);const s=ui.sheet;ui.sheet=null;
+  try{$('msg').value=localStorage.getItem(MSG)||''}catch(e){}
   st=load()||sample();due();store();draw();
   if(s)sheet(s,d.vals);
 }
