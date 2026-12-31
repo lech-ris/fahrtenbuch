@@ -27,6 +27,7 @@ h1{font-size:14px;font-weight:600;margin:0}
 #freeinfo{font-size:13px}
 .bal{display:grid;gap:6px}
 .bal button{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:12px;background:#ffffff24;font-size:15px}
+@media(max-width:374px){.bal button{padding:0 8px;font-size:13px}}
 .bal b{font-variant-numeric:tabular-nums;white-space:nowrap}
 main{display:grid;gap:28px;padding-block:10px 96px}
 @media(min-width:760px){main{grid-template-columns:minmax(0,390px) minmax(0,1fr);gap:48px;padding-top:24px}}
@@ -36,7 +37,13 @@ main{display:grid;gap:28px;padding-block:10px 96px}
 #amt{text-align:center;font-size:46px;font-weight:750;line-height:1.25;font-variant-numeric:tabular-nums}
 #amt.zero{color:var(--mute)}
 .row{display:flex;gap:8px;align-items:center}
-.row .seg{flex:1.4}
+.row .seg{flex:1.5}
+.row .seg button{padding:0 4px}
+#memobtn{flex:.8;min-height:46px;border-radius:12px;background:var(--key);font-size:15px;font-weight:600}
+#memobtn.on{background:var(--go);color:var(--goink)}
+#memo{width:100%;min-height:46px;margin-top:8px;border:1px solid var(--line);border-radius:12px;background:var(--key);padding:0 12px;font-size:17px}
+li span{overflow-wrap:anywhere}
+.btn[href]{display:grid;place-items:center;color:inherit;text-decoration:none}
 .date{flex:1;position:relative;display:grid;place-items:center;min-height:46px;border-radius:12px;background:var(--key);font-size:15px;font-weight:600}
 .date input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
 .date:focus-within{outline:3px solid var(--go);outline-offset:2px}
@@ -94,7 +101,8 @@ label.chk input{width:24px;height:24px;min-height:0;-webkit-appearance:auto;appe
   <section aria-label="Neue Buchung">
     <div class="seg" id="mode"></div>
     <div id="amt" aria-live="polite"></div>
-    <div class="row"><div class="seg" id="acct"></div><label class="date"><span id="dlabel"></span><input type="date" id="date" aria-label="Datum"></label></div>
+    <div class="row"><div class="seg" id="acct"></div><label class="date"><span id="dlabel"></span><input type="date" id="date" aria-label="Datum"></label><button id="memobtn" aria-controls="memo">Notiz</button></div>
+    <input id="memo" maxlength="200" autocomplete="off" enterkeyhint="done" aria-label="Notiz zur Buchung" placeholder="Notiz zur Buchung" hidden>
     <div id="keys"></div>
     <div id="cats"></div>
   </section>
@@ -104,6 +112,9 @@ label.chk input{width:24px;height:24px;min-height:0;-webkit-appearance:auto;appe
     <h3>Buchungen</h3>
     <ul id="list"></ul>
     <div class="links"><button class="btn" id="fixbtn">Feste Beträge</button><button class="btn" id="clear"></button></div>
+    <label class="chk" style="margin-top:16px;font-size:16px"><input type="checkbox" id="gps">Standort zu jedem Eintrag speichern</label>
+    <p class="note" id="gpsinfo" style="margin:0"></p>
+    <button class="btn del" id="gpsclear" style="margin-top:10px" hidden>Alle Standorte löschen</button>
     <p class="note" id="note"></p>
   </section>
   <section id="fb" aria-labelledby="fbh">
@@ -148,8 +159,36 @@ function sample(){
     fix:[{id:uid(),n:'Lohn',t:'i',c:115000,cat:'Lohn',day:1,done:pm},{id:uid(),n:'Miete',t:'e',c:42000,cat:'Wohnen',day:3,done:pm},{id:uid(),n:'Handy',t:'e',c:1499,cat:'Abos',day:15,done:pm},{id:uid(),n:'Fitnessstudio',t:'e',c:2990,cat:'Gesundheit',day:31,done:pm}]};
 }
 let st,prevState=null,oldMsg=null,timer;
-const MSG='einaus-probe-notiz';
-let ui={amt:'',mode:'e',acct:'k',date:null,off:0,sheet:null};
+const MSG='einaus-probe-notiz',GPS='einaus-probe-gps';
+let gpsOn=true,gpsErr='',pos=null,posAt=0;
+// Standort schon beim ersten Tippen holen, damit er beim Buchen meist da ist. Gebucht wird immer sofort.
+function locate(){
+  if(!gpsOn||pos&&Date.now()-posAt<60000)return;
+  posAt=Date.now();
+  pos=new Promise(ok=>{
+    if(!navigator.geolocation){gpsErr='Dieses Gerät liefert keinen Standort.';ok(null);return}
+    navigator.geolocation.getCurrentPosition(g=>{gpsErr='';ok({la:+g.coords.latitude.toFixed(5),lo:+g.coords.longitude.toFixed(5),r:Math.round(g.coords.accuracy)})},
+      e=>{gpsErr=e.code===1?'Standort ist nicht freigegeben. Einträge werden ohne Standort gebucht.':'Zuletzt kein Standort gefunden. Der Eintrag wurde ohne gebucht.';pos=null;ok(null)},
+      {enableHighAccuracy:true,timeout:20000,maximumAge:60000});
+  });
+}
+function addPlace(id){
+  locate();if(!gpsOn||!pos)return;
+  pos.then(g=>{
+    if(g&&gpsOn){
+      const put=s=>{const x=s.tx.find(x=>x.id===id);if(x)x.g=g;return !!x};
+      if(prevState){const s=JSON.parse(prevState);if(put(s))prevState=JSON.stringify(s)}
+      if(put(st))store();
+    }
+    draw();
+  });
+}
+function drawGps(){
+  $('gps').checked=gpsOn;
+  $('gpsinfo').textContent=gpsOn?gpsErr||'Bleibt nur auf diesem Gerät. Nachgetragene Einträge bekommen keinen Standort.':'Aus. Neue Einträge werden ohne Standort gebucht.';
+  $('gpsclear').hidden=!st.tx.some(x=>x.g);
+}
+let ui={memo:'',memoOpen:false,amt:'',mode:'e',acct:'k',date:null,off:0,sheet:null};
 function load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return null}
 function store(){try{localStorage.setItem(KEY,JSON.stringify(st));$('warn').hidden=true;return true}catch(e){$('warn').hidden=false;return false}}
 // Jede Änderung läuft hier durch: speichern, zeichnen, Rückgängig anbieten
@@ -174,12 +213,14 @@ function drawInput(){
   $('acct').innerHTML=Object.keys(ACC).map(a=>`<button data-a="${a}" aria-pressed="${ui.acct===a}">${ACC[a]}</button>`).join('');
   $('amt').textContent=(ui.amt||'0')+' €';$('amt').className=ui.amt?'':'zero';
   $('dlabel').textContent=dayName(ui.date||today());$('date').max=today();$('date').value=ui.date||today();
+  $('memo').hidden=!ui.memoOpen;if($('memo').value!==ui.memo)$('memo').value=ui.memo;
+  $('memobtn').className=ui.memo.trim()?'on':'';$('memobtn').setAttribute('aria-expanded',ui.memoOpen);
   const c=$('cats');c.className=(cents(ui.amt)>0?'ready ':'')+(ui.mode==='u'?'two':'');
   c.innerHTML=ui.mode==='u'?'<button data-u="k">Abheben: Konto zu Bar</button><button data-u="b">Einzahlen: Bar zu Konto</button>'
     :CATS[ui.mode].map(n=>`<button data-c="${n}">${ui.mode==='e'?`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`:''}${n}</button>`).join('');
 }
 function draw(){
-  drawInput();
+  drawInput();drawGps();
   const k=bal('k'),b=bal('b'),o=open();
   $('free').textContent=eur(k+b-o);
   $('freeinfo').textContent=o?eur(o)+' fest verplant':'Nichts mehr fest verplant';
@@ -194,12 +235,13 @@ function draw(){
   $('bars').innerHTML=s.length?`<p class="note" style="margin:0">Ausgegeben: ${eur(tot)}</p>`+s.map(([n,c])=>`<div class="bar"><p><span>${esc(n)}</span><b>${eur(c)}</b></p><i style="width:${c/s[0][1]*100}%"></i></div>`).join(''):'<p class="note">Noch keine Ausgaben in diesem Monat.</p>';
   $('list').innerHTML=tx.length?tx.map(x=>{
     const name=x.t==='u'?(x.a==='k'?'Abgehoben':'Eingezahlt'):x.n||x.cat;
-    const sub=dayName(x.d)+' · '+(x.t==='u'?(x.a==='k'?'Konto zu Bar':'Bar zu Konto'):ACC[x.a])+(x.n?' · automatisch':'');
+    const sub=dayName(x.d)+' · '+(x.t==='u'?(x.a==='k'?'Konto zu Bar':'Bar zu Konto'):ACC[x.a])+(x.n?' · automatisch':'')+(x.g?' · Standort':'')+(x.m?'<br>'+esc(x.m):'');
     return `<li><button data-id="${x.id}"><span>${esc(name)}<small>${sub}</small></span><b class="${x.t==='i'?'plus':''}">${x.t==='i'?'+':x.t==='e'?'−':''}${eur(x.c)}</b></button></li>`}).join(''):'<li class="note">Noch keine Buchungen.</li>';
   $('clear').textContent=st.demo?'Beispiele löschen':'Alles löschen';
   $('note').textContent=(st.demo?'Alle Beträge sind erfundene Beispiele. ':'')+'Probefassung: gespeichert wird nur in diesem Browser. Bitte noch nicht als echtes Haushaltsbuch nutzen.';
 }
 function press(k){
+  locate();
   let a=ui.amt;
   if(k==='<')a=a.slice(0,-1);
   else if(k===','){if(!a.includes(','))a=(a||'0')+','}
@@ -209,8 +251,9 @@ function press(k){
 function book(x){
   const c=cents(ui.amt);
   if(!c){toast('Erst den Betrag tippen');return}
-  const d=ui.date||today();
-  change(`${eur(c)} ${x.t==='u'?(x.a==='k'?'abgehoben':'eingezahlt'):x.cat+', '+ACC[x.a]} gebucht`,()=>{st.tx.push({id:uid(),d,c,...x});ui.amt='';ui.date=null;ui.mode='e';ui.off=0});
+  const d=ui.date||today(),id=uid(),m=ui.memo.trim(),live=!ui.date;if(m)x.m=m;
+  change(`${eur(c)} ${x.t==='u'?(x.a==='k'?'abgehoben':'eingezahlt'):x.cat+', '+ACC[x.a]} gebucht`,()=>{st.tx.push({id,d,c,...x});ui.amt='';ui.memo='';ui.memoOpen=false;ui.date=null;ui.mode='e';ui.off=0});
+  if(live)addPlace(id);
 }
 const opt=(l,v)=>l.map(([k,n])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(n)}</option>`).join('');
 const catOpt=(t,v)=>opt([...new Set([...CATS[t],...(v?[v]:[])])].map(n=>[n,n]),v);
@@ -222,7 +265,7 @@ function sheet(s,vals){
     h=`<h2>${ACC[s.a]} abgleichen</h2><p class="note">In der App: ${eur(bal(s.a))}. Tippe den echten Stand ein, die Differenz wird als „Vergessen“ gebucht.</p><form>${field('Echter Stand in €','f-real','',NUM)}${s.a==='k'?'<label class="chk"><input type="checkbox" id="f-neg">Konto ist im Minus</label>':''}<button class="btn main">Abgleichen</button>`;
   }else if(s.k==='tx'){
     const x=st.tx.find(x=>x.id===s.id);if(!x){ui.sheet=null;return}
-    h=`<h2>Buchung ändern</h2><form>${field('Betrag in €','f-amt',inp(x.c),NUM)}${x.t==='u'?'':`<label>Kategorie<select id="f-cat">${catOpt(x.t,x.cat)}</select></label>`}<div class="pair"><label>${x.t==='u'?'Von':'Bezahlt mit'}<select id="f-acc">${opt(Object.entries(ACC),x.a)}</select></label>${field('Datum','f-date',x.d,`type="date" required max="${today()}"`)}</div><button class="btn main">Speichern</button><button type="button" class="btn del" id="f-del">Löschen</button>`;
+    h=`<h2>Buchung ändern</h2><form>${field('Betrag in €','f-amt',inp(x.c),NUM)}${x.t==='u'?'':`<label>Kategorie<select id="f-cat">${catOpt(x.t,x.cat)}</select></label>`}<div class="pair"><label>${x.t==='u'?'Von':'Bezahlt mit'}<select id="f-acc">${opt(Object.entries(ACC),x.a)}</select></label>${field('Datum','f-date',x.d,`type="date" required max="${today()}"`)}</div>${field('Notiz','f-memo',x.m||'','maxlength="200"')}${x.g?`<div class="pair"><a class="btn" target="_blank" rel="noopener noreferrer" href="https://maps.apple.com/?ll=${+x.g.la},${+x.g.lo}&amp;q=Buchung">Auf Karte zeigen</a><button type="button" class="btn" id="f-nog">Standort entfernen</button></div><p class="note" style="margin:0">Auf etwa ${+x.g.r} m genau. Die Karte schickt den Ort an Apple.</p>`:''}<button class="btn main">Speichern</button><button type="button" class="btn del" id="f-del">Löschen</button>`;
   }else if(s.k==='fix'){
     h=`<h2>Feste Beträge</h2><p class="note">Werden am Stichtag automatisch aufs Konto gebucht.</p><ul>${st.fix.map(f=>`<li><button data-fix="${f.id}"><span>${esc(f.n)}<small>am ${f.day}. des Monats</small></span><b class="${f.t==='i'?'plus':''}">${f.t==='i'?'+':'−'}${eur(f.c)}</b></button></li>`).join('')}</ul><div class="links"><button type="button" class="btn main" id="f-new">Neuer fester Betrag</button></div><form>`;
   }else{
@@ -244,7 +287,7 @@ function submit(){
     if(!diff){toast('Stimmt genau');return}
     change(`${eur(Math.abs(diff))} als Vergessen gebucht`,()=>st.tx.push({id:uid(),d:today(),t:diff>0?'i':'e',c:Math.abs(diff),a:s.a,cat:'Vergessen'}));
   }else if(s.k==='tx'){
-    const v={c,a:$('f-acc').value,d:$('f-date').value};if($('f-cat'))v.cat=$('f-cat').value;
+    const v={c,a:$('f-acc').value,d:$('f-date').value,m:$('f-memo').value.trim()};if($('f-cat'))v.cat=$('f-cat').value;
     if(v.d>today())v.d=today();
     shut();change('Buchung geändert',()=>Object.assign(st.tx.find(x=>x.id===s.id),v));
   }else{
@@ -264,6 +307,11 @@ on('mode','button',b=>{ui.mode=b.dataset.m;drawInput()});
 on('acct','button',b=>{ui.acct=b.dataset.a;drawInput()});
 on('cats','button',b=>book(b.dataset.u?{t:'u',a:b.dataset.u}:{t:ui.mode,a:ui.acct,cat:b.dataset.c}));
 on('list','[data-id]',b=>sheet({k:'tx',id:b.dataset.id}));
+$('memobtn').onclick=()=>{ui.memoOpen=!ui.memoOpen;drawInput();if(ui.memoOpen)$('memo').focus()};
+$('memo').addEventListener('input',e=>{ui.memo=e.target.value;$('memobtn').className=ui.memo.trim()?'on':''});
+$('memo').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
+$('gps').onchange=e=>{gpsOn=e.target.checked;gpsErr='';pos=null;try{localStorage.setItem(GPS,gpsOn?'1':'0')}catch(_){}drawGps();if(gpsOn){locate();pos?.then(drawGps)}};
+$('gpsclear').onclick=()=>change('Alle Standorte gelöscht',()=>{for(const x of st.tx)delete x.g});
 $('date').addEventListener('change',e=>{const v=e.target.value;ui.date=!v||v>=today()?null:v;drawInput()});
 $('date').addEventListener('click',e=>{try{e.target.showPicker()}catch(_){}}); 
 $('bk').onclick=()=>sheet({k:'abgl',a:'k'});$('bb').onclick=()=>sheet({k:'abgl',a:'b'});
@@ -282,6 +330,7 @@ D.addEventListener('click',e=>{
   if(b.id==='f-x')s.k==='fixone'?sheet({k:'fix'}):shut();
   else if(b.id==='f-new')sheet({k:'fixone'});
   else if(b.dataset.fix)sheet({k:'fixone',id:b.dataset.fix});
+  else if(b.id==='f-nog'){shut();change('Standort entfernt',()=>{delete st.tx.find(x=>x.id===s.id).g})}
   else if(b.id==='f-del'){
     if(s.k==='tx'){shut();change('Buchung gelöscht',()=>st.tx=st.tx.filter(x=>x.id!==s.id))}
     else{change('Fester Betrag gelöscht',()=>st.fix=st.fix.filter(f=>f.id!==s.id));sheet({k:'fix'})}
@@ -308,6 +357,7 @@ function wake(){const n=load();if(n)st=n;if(due())store();draw()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
 function start(d){
   if(d?.ui)Object.assign(ui,d.ui);const s=ui.sheet;ui.sheet=null;
+  try{gpsOn=localStorage.getItem(GPS)!=='0'}catch(e){}
   try{$('msg').value=localStorage.getItem(MSG)||''}catch(e){}
   st=load()||sample();due();store();draw();
   if(s)sheet(s,d.vals);
