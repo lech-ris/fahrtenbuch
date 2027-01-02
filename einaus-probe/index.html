@@ -37,10 +37,13 @@ main{display:grid;gap:28px;padding-block:10px 96px}
 #amt{text-align:center;font-size:46px;font-weight:750;line-height:1.25;font-variant-numeric:tabular-nums}
 #amt.zero{color:var(--mute)}
 .row{display:flex;gap:8px;align-items:center}
-.row .seg{flex:1.5}
-.row .seg button{padding:0 4px}
+.row .seg{flex:2.2}
+.row .seg button{padding:0 2px;font-size:14px}
+.row .date{flex:.95;font-size:14px}
+#bill{width:100%;min-height:44px;font-size:14px;text-align:center;text-decoration:underline;text-underline-offset:3px}
 #memobtn{flex:.8;min-height:46px;border-radius:12px;background:var(--key);font-size:15px;font-weight:600}
 #memobtn.on{background:var(--go);color:var(--goink)}
+#abbox{margin-top:8px}
 #memo{width:100%;min-height:46px;margin-top:8px;border:1px solid var(--line);border-radius:12px;background:var(--key);padding:0 12px;font-size:17px}
 li span{overflow-wrap:anywhere}
 .btn[href]{display:grid;place-items:center;color:inherit;text-decoration:none}
@@ -101,14 +104,17 @@ label.chk input{width:24px;height:24px;min-height:0;-webkit-appearance:auto;appe
   <section aria-label="Neue Buchung">
     <div class="seg" id="mode"></div>
     <div id="amt" aria-live="polite"></div>
-    <div class="row"><div class="seg" id="acct"></div><label class="date"><span id="dlabel"></span><input type="date" id="date" aria-label="Datum"></label><button id="memobtn" aria-controls="memo">Notiz</button></div>
-    <input id="memo" maxlength="200" autocomplete="off" enterkeyhint="done" aria-label="Notiz zur Buchung" placeholder="Notiz zur Buchung" hidden>
+    <div class="row"><div class="seg" id="acct"></div><label class="date"><span id="dlabel"></span><input type="date" id="date" aria-label="Datum"></label><button id="memobtn" aria-controls="more">Mehr</button></div>
+    <button id="bill" hidden></button>
+    <div id="more" hidden><input id="memo" maxlength="200" autocomplete="off" enterkeyhint="done" aria-label="Notiz zur Buchung" placeholder="Notiz zur Buchung">
+    <label id="abbox">Kartenrechnung für diesen Einkauf kommt am<input type="date" id="ab"></label></div>
     <div id="keys"></div>
     <div id="cats"></div>
   </section>
   <section aria-label="Monat">
     <div class="month"><h2 id="mname"></h2><div class="nav"><button id="prev" aria-label="Voriger Monat">‹</button><button id="next" aria-label="Nächster Monat">›</button></div></div>
     <div id="bars"></div>
+    <div id="bills"></div>
     <h3>Buchungen</h3>
     <ul id="list"></ul>
     <div class="links"><button class="btn" id="fixbtn">Feste Beträge</button><button class="btn" id="clear"></button></div>
@@ -132,7 +138,7 @@ const $=i=>document.getElementById(i), KEY='einaus-probe-1';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ICON={Essen:'M6 3v7a3 3 0 0 0 6 0V3M9 3v18M18 3c-3 2-3 8 0 10v8',Ausgehen:'M5 4h14l-7 8zM12 12v8M8 20h8',Unterwegs:'M5 16V6h14v10zM5 11h14M8 16v3M16 16v3',Wohnen:'M3 11l9-8 9 8M6 9v11h12V9M10 20v-6h4v6',Kleidung:'M8 4L3 8l3 4 2-1v9h8v-9l2 1 3-4-5-4c-1 3-7 3-8 0z',Abos:'M7 2h10v20H7zM11 18h2',Gesundheit:'M12 20C2 13 4 5 8 5c2 0 4 3 4 3s2-3 4-3c4 0 6 8-4 15z',Sonstiges:'M5 12h.01M12 12h.01M19 12h.01'};
 const CATS={e:Object.keys(ICON),i:['Lohn','Geschenk','Verkauf','Sonstiges']};
-const ACC={k:'Konto',b:'Bar'}, MODE={e:'Ausgabe',i:'Einnahme',u:'Abheben'};
+const ACC={k:'Konto',b:'Bar',c:'Karte'}, MODE={e:'Ausgabe',i:'Einnahme',u:'Abheben'};
 const eur=c=>(c/100).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+'\u00a0€';
 const p2=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
@@ -188,7 +194,7 @@ function drawGps(){
   $('gpsinfo').textContent=gpsOn?gpsErr||'Bleibt nur auf diesem Gerät. Nachgetragene Einträge bekommen keinen Standort.':'Aus. Neue Einträge werden ohne Standort gebucht.';
   $('gpsclear').hidden=!st.tx.some(x=>x.g);
 }
-let ui={memo:'',memoOpen:false,amt:'',mode:'e',acct:'k',date:null,off:0,sheet:null};
+let ui={memo:'',ab:'',memoOpen:false,amt:'',mode:'e',acct:'k',date:null,off:0,sheet:null};
 function load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return null}
 function store(){try{localStorage.setItem(KEY,JSON.stringify(st));$('warn').hidden=true;return true}catch(e){$('warn').hidden=false;return false}}
 // Jede Änderung läuft hier durch: speichern, zeichnen, Rückgängig anbieten
@@ -203,27 +209,37 @@ function due(){
   }
   return hit;
 }
-function bal(a){return st.tx.reduce((s,x)=>s+(x.t==='u'?(x.a===a?-x.c:x.c):x.a===a?(x.t==='i'?x.c:-x.c):0),st.start[a])}
+function bal(a){return st.tx.reduce((s,x)=>s+(x.a==='c'?(a==='k'&&x.ab<=today()?-x.c:0):x.t==='u'?(x.a===a?-x.c:x.c):x.a===a?(x.t==='i'?x.c:-x.c):0),st.start[a])}
 function open(){const cur=today().slice(0,7);return st.fix.filter(f=>f.t==='e'&&f.done<cur).reduce((s,f)=>s+f.c,0)}
 const dayName=d=>d===today()?'Heute':d===back(1)?'Gestern':local(d).toLocaleDateString('de-DE',{day:'numeric',month:'short'});
 
+// Karte: Ausgabe zählt sofort, vom Konto geht sie erst am Rechnungstag ab
+const acc=()=>ui.mode==='i'&&ui.acct==='c'?'k':ui.acct;
+const cardOk=()=>ui.mode==='e'&&ui.acct==='c';
+function nextBill(d){if(!st.card)return '';const m=d.slice(0,7),x=dueDate(m,st.card);return x>d?x:dueDate(shift(m,1),st.card)}
+const openCard=()=>st.tx.filter(x=>x.a==='c'&&x.ab>today());
+const markMore=()=>{$('memobtn').className=ui.memo.trim()||ui.ab&&cardOk()?'on':''};
+const fullDate=d=>local(d).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'});
 function drawInput(){
   $('mode').innerHTML=Object.keys(MODE).map(m=>`<button data-m="${m}" aria-pressed="${ui.mode===m}">${MODE[m]}</button>`).join('');
   $('acct').hidden=ui.mode==='u';
-  $('acct').innerHTML=Object.keys(ACC).map(a=>`<button data-a="${a}" aria-pressed="${ui.acct===a}">${ACC[a]}</button>`).join('');
+  $('acct').innerHTML=Object.keys(ACC).filter(a=>a!=='c'||ui.mode==='e').map(a=>`<button data-a="${a}" aria-pressed="${acc()===a}">${ACC[a]}</button>`).join('');
   $('amt').textContent=(ui.amt||'0')+' €';$('amt').className=ui.amt?'':'zero';
   $('dlabel').textContent=dayName(ui.date||today());$('date').max=today();$('date').value=ui.date||today();
-  $('memo').hidden=!ui.memoOpen;if($('memo').value!==ui.memo)$('memo').value=ui.memo;
-  $('memobtn').className=ui.memo.trim()?'on':'';$('memobtn').setAttribute('aria-expanded',ui.memoOpen);
+  $('more').hidden=!ui.memoOpen;$('abbox').hidden=!cardOk();
+  const nb=cardOk()?ui.ab||nextBill(ui.date||today()):'';if($('ab').value!==nb)$('ab').value=nb;
+  $('bill').hidden=!cardOk();$('bill').textContent=nb?'Rechnung kommt am '+fullDate(nb):'Rechnungstag festlegen';
+  if($('memo').value!==ui.memo)$('memo').value=ui.memo;
+  markMore();$('memobtn').setAttribute('aria-expanded',ui.memoOpen);
   const c=$('cats');c.className=(cents(ui.amt)>0?'ready ':'')+(ui.mode==='u'?'two':'');
   c.innerHTML=ui.mode==='u'?'<button data-u="k">Abheben: Konto zu Bar</button><button data-u="b">Einzahlen: Bar zu Konto</button>'
     :CATS[ui.mode].map(n=>`<button data-c="${n}">${ui.mode==='e'?`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`:''}${n}</button>`).join('');
 }
 function draw(){
   drawInput();drawGps();
-  const k=bal('k'),b=bal('b'),o=open();
-  $('free').textContent=eur(k+b-o);
-  $('freeinfo').textContent=o?eur(o)+' fest verplant':'Nichts mehr fest verplant';
+  const k=bal('k'),b=bal('b'),o=open(),oc=openCard(),cs=oc.reduce((s,x)=>s+x.c,0);
+  $('free').textContent=eur(k+b-o-cs);
+  $('freeinfo').textContent=[o?eur(o)+' fest verplant':'',cs?eur(cs)+' Karte offen':''].filter(Boolean).join(', ')||'Nichts mehr fest verplant';
   $('bk').innerHTML=`Konto <b>${eur(k)}</b>`;$('bb').innerHTML=`Bar <b>${eur(b)}</b>`;
   $('bk').setAttribute('aria-label','Konto '+eur(k)+', abgleichen');$('bb').setAttribute('aria-label','Bargeld '+eur(b)+', abgleichen');
   const ym=shift(today().slice(0,7),ui.off);
@@ -233,9 +249,11 @@ function draw(){
   const sum={};let tot=0;for(const x of tx)if(x.t==='e'){sum[x.cat]=(sum[x.cat]||0)+x.c;tot+=x.c}
   const s=Object.entries(sum).sort((p,q)=>q[1]-p[1]);
   $('bars').innerHTML=s.length?`<p class="note" style="margin:0">Ausgegeben: ${eur(tot)}</p>`+s.map(([n,c])=>`<div class="bar"><p><span>${esc(n)}</span><b>${eur(c)}</b></p><i style="width:${c/s[0][1]*100}%"></i></div>`).join(''):'<p class="note">Noch keine Ausgaben in diesem Monat.</p>';
+  const by={};for(const x of oc)by[x.ab]=(by[x.ab]||0)+x.c;
+  $('bills').innerHTML=cs?'<h3>Offene Kartenrechnungen</h3>'+Object.keys(by).sort().map(d=>`<div class="bar"><p><span>Kommt am ${fullDate(d)}</span><b>${eur(by[d])}</b></p></div>`).join(''):'';
   $('list').innerHTML=tx.length?tx.map(x=>{
     const name=x.t==='u'?(x.a==='k'?'Abgehoben':'Eingezahlt'):x.n||x.cat;
-    const sub=dayName(x.d)+' · '+(x.t==='u'?(x.a==='k'?'Konto zu Bar':'Bar zu Konto'):ACC[x.a])+(x.n?' · automatisch':'')+(x.g?' · Standort':'')+(x.m?'<br>'+esc(x.m):'');
+    const sub=dayName(x.d)+' · '+(x.t==='u'?(x.a==='k'?'Konto zu Bar':'Bar zu Konto'):ACC[x.a])+(x.n?' · automatisch':'')+(x.g?' · Standort':'')+(x.ab?'<br>'+(x.ab>today()?'Rechnung kommt am ':'Rechnung kam am ')+fullDate(x.ab):'')+(x.m?'<br>'+esc(x.m):'');
     return `<li><button data-id="${x.id}"><span>${esc(name)}<small>${sub}</small></span><b class="${x.t==='i'?'plus':''}">${x.t==='i'?'+':x.t==='e'?'−':''}${eur(x.c)}</b></button></li>`}).join(''):'<li class="note">Noch keine Buchungen.</li>';
   $('clear').textContent=st.demo?'Beispiele löschen':'Alles löschen';
   $('note').textContent=(st.demo?'Alle Beträge sind erfundene Beispiele. ':'')+'Probefassung: gespeichert wird nur in diesem Browser. Bitte noch nicht als echtes Haushaltsbuch nutzen.';
@@ -251,8 +269,8 @@ function press(k){
 function book(x){
   const c=cents(ui.amt);
   if(!c){toast('Erst den Betrag tippen');return}
-  const d=ui.date||today(),id=uid(),m=ui.memo.trim(),live=!ui.date;if(m)x.m=m;
-  change(`${eur(c)} ${x.t==='u'?(x.a==='k'?'abgehoben':'eingezahlt'):x.cat+', '+ACC[x.a]} gebucht`,()=>{st.tx.push({id,d,c,...x});ui.amt='';ui.memo='';ui.memoOpen=false;ui.date=null;ui.mode='e';ui.off=0});
+  const d=ui.date||today(),id=uid(),m=ui.memo.trim(),live=!ui.date;if(m)x.m=m;if(cardOk()){x.ab=ui.ab||nextBill(d);if(!x.ab){sheet({k:'card'});return}}
+  change(`${eur(c)} ${x.t==='u'?(x.a==='k'?'abgehoben':'eingezahlt'):x.cat+', '+ACC[x.a]} gebucht`,()=>{st.tx.push({id,d,c,...x});ui.amt='';ui.memo='';ui.ab='';ui.memoOpen=false;ui.date=null;ui.mode='e';ui.off=0});
   if(live)addPlace(id);
 }
 const opt=(l,v)=>l.map(([k,n])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(n)}</option>`).join('');
@@ -265,13 +283,14 @@ function sheet(s,vals){
     h=`<h2>${ACC[s.a]} abgleichen</h2><p class="note">In der App: ${eur(bal(s.a))}. Tippe den echten Stand ein, die Differenz wird als „Vergessen“ gebucht.</p><form>${field('Echter Stand in €','f-real','',NUM)}${s.a==='k'?'<label class="chk"><input type="checkbox" id="f-neg">Konto ist im Minus</label>':''}<button class="btn main">Abgleichen</button>`;
   }else if(s.k==='tx'){
     const x=st.tx.find(x=>x.id===s.id);if(!x){ui.sheet=null;return}
-    h=`<h2>Buchung ändern</h2><form>${field('Betrag in €','f-amt',inp(x.c),NUM)}${x.t==='u'?'':`<label>Kategorie<select id="f-cat">${catOpt(x.t,x.cat)}</select></label>`}<div class="pair"><label>${x.t==='u'?'Von':'Bezahlt mit'}<select id="f-acc">${opt(Object.entries(ACC),x.a)}</select></label>${field('Datum','f-date',x.d,`type="date" required max="${today()}"`)}</div>${field('Notiz','f-memo',x.m||'','maxlength="200"')}${x.g?`<div class="pair"><a class="btn" target="_blank" rel="noopener noreferrer" href="https://maps.apple.com/?ll=${+x.g.la},${+x.g.lo}&amp;q=Buchung">Auf Karte zeigen</a><button type="button" class="btn" id="f-nog">Standort entfernen</button></div><p class="note" style="margin:0">Auf etwa ${+x.g.r} m genau. Die Karte schickt den Ort an Apple.</p>`:''}<button class="btn main">Speichern</button><button type="button" class="btn del" id="f-del">Löschen</button>`;
+    h=`<h2>Buchung ändern</h2><form>${field('Betrag in €','f-amt',inp(x.c),NUM)}${x.t==='u'?'':`<label>Kategorie<select id="f-cat">${catOpt(x.t,x.cat)}</select></label>`}<div class="pair"><label>${x.t==='u'?'Von':'Bezahlt mit'}<select id="f-acc">${opt(Object.entries(ACC).filter(([a])=>a!=='c'||x.t==='e'),x.a)}</select></label>${field('Datum','f-date',x.d,`type="date" required max="${today()}"`)}</div>${x.t==='e'?`<div id="f-abbox"${x.a==='c'?'':' hidden'}>${field('Kartenrechnung kommt am','f-ab',x.ab||nextBill(x.d),'type="date"')}</div>`:''}${field('Notiz','f-memo',x.m||'','maxlength="200"')}${x.g?`<div class="pair"><a class="btn" target="_blank" rel="noopener noreferrer" href="https://maps.apple.com/?ll=${+x.g.la},${+x.g.lo}&amp;q=Buchung">Auf Karte zeigen</a><button type="button" class="btn" id="f-nog">Standort entfernen</button></div><p class="note" style="margin:0">Auf etwa ${+x.g.r} m genau. Die Karte schickt den Ort an Apple.</p>`:''}<button class="btn main">Speichern</button><button type="button" class="btn del" id="f-del">Löschen</button>`;
   }else if(s.k==='fix'){
     h=`<h2>Feste Beträge</h2><p class="note">Werden am Stichtag automatisch aufs Konto gebucht.</p><ul>${st.fix.map(f=>`<li><button data-fix="${f.id}"><span>${esc(f.n)}<small>am ${f.day}. des Monats</small></span><b class="${f.t==='i'?'plus':''}">${f.t==='i'?'+':'−'}${eur(f.c)}</b></button></li>`).join('')}</ul><div class="links"><button type="button" class="btn main" id="f-new">Neuer fester Betrag</button></div><form>`;
   }else{
     const f=st.fix.find(f=>f.id===s.id)||{n:'',t:s.t||'e',c:0,day:1};const t=s.t||f.t;
     h=`<h2>${s.id?'Festen Betrag ändern':'Neuer fester Betrag'}</h2><form>${field('Name','f-name',f.n,'required maxlength="30"')}<div class="pair"><label>Art<select id="f-typ">${opt([['e','Ausgabe'],['i','Einnahme']],t)}</select></label><label>Kategorie<select id="f-cat">${catOpt(t,CATS[t].includes(f.cat)?f.cat:'')}</select></label></div><div class="pair">${field('Betrag in €','f-amt',f.c?inp(f.c):'',NUM)}${field('Tag im Monat','f-day',f.day,'inputmode="numeric" required pattern="0?[1-9]|[12][0-9]|3[01]" title="1 bis 31"')}</div>${s.id?'':'<p class="note" style="margin:0">Liegt der Tag diesen Monat schon hinter dir, startet die Buchung im nächsten Monat.</p>'}<button class="btn main">Speichern</button>${s.id?'<button type="button" class="btn del" id="f-del">Löschen</button>':''}`;
   }
+  if(s.k==='card')h=`<h2>Kreditkarte</h2><p class="note">An welchem Tag im Monat kommt die Rechnung? Gilt für neue Einträge. An diesem Tag zieht die App den Betrag vom Konto ab.</p><form>${field('Tag im Monat','f-card',st.card||'','inputmode="numeric" required pattern="0?[1-9]|[12][0-9]|3[01]" title="1 bis 31"')}<button class="btn main">Speichern</button>`;
   D.innerHTML=h+'<button type="button" class="btn" id="f-x">Schließen</button></form>';
   if(vals)for(const[i,v]of vals){const e=$(i);if(e)e.type==='checkbox'?e.checked=v:e.value=v}
   if(!D.open)D.showModal();
@@ -279,6 +298,7 @@ function sheet(s,vals){
 const shut=()=>$('dlg').close();
 function submit(){
   const s=ui.sheet,bad=e=>{e.setCustomValidity('Bitte einen Betrag wie 12,50 eingeben');e.reportValidity()};
+  if(s.k==='card'){const n=+$('f-card').value;shut();change('Rechnungstag gespeichert',()=>{st.card=n});return}
   const el=$(s.k==='abgl'?'f-real':'f-amt');if(!el)return;
   let c=cents(el.value);if(c===null||(s.k!=='abgl'&&!c)){bad(el);return}
   if(s.k==='abgl'){
@@ -287,7 +307,8 @@ function submit(){
     if(!diff){toast('Stimmt genau');return}
     change(`${eur(Math.abs(diff))} als Vergessen gebucht`,()=>st.tx.push({id:uid(),d:today(),t:diff>0?'i':'e',c:Math.abs(diff),a:s.a,cat:'Vergessen'}));
   }else if(s.k==='tx'){
-    const v={c,a:$('f-acc').value,d:$('f-date').value,m:$('f-memo').value.trim()};if($('f-cat'))v.cat=$('f-cat').value;
+    const v={c,a:$('f-acc').value,d:$('f-date').value,m:$('f-memo').value.trim()};v.ab=v.a==='c'?$('f-ab').value||nextBill(v.d):'';
+    if(v.a==='c'&&!v.ab){const e=$('f-ab');e.setCustomValidity('Bitte das Rechnungsdatum eingeben');e.reportValidity();return}if($('f-cat'))v.cat=$('f-cat').value;
     if(v.d>today())v.d=today();
     shut();change('Buchung geändert',()=>Object.assign(st.tx.find(x=>x.id===s.id),v));
   }else{
@@ -304,11 +325,13 @@ $('keys').innerHTML=['1','2','3','4','5','6','7','8','9',',','0','<'].map(k=>`<b
 const on=(id,sel,fn)=>$(id).addEventListener('click',e=>{const b=e.target.closest(sel);if(b)fn(b)});
 on('keys','button',b=>press(b.dataset.k));
 on('mode','button',b=>{ui.mode=b.dataset.m;drawInput()});
-on('acct','button',b=>{ui.acct=b.dataset.a;drawInput()});
-on('cats','button',b=>book(b.dataset.u?{t:'u',a:b.dataset.u}:{t:ui.mode,a:ui.acct,cat:b.dataset.c}));
+on('acct','button',b=>{ui.acct=b.dataset.a;drawInput();if(cardOk()&&!st.card)sheet({k:'card'})});
+on('cats','button',b=>book(b.dataset.u?{t:'u',a:b.dataset.u}:{t:ui.mode,a:acc(),cat:b.dataset.c}));
 on('list','[data-id]',b=>sheet({k:'tx',id:b.dataset.id}));
+$('bill').onclick=()=>sheet({k:'card'});
 $('memobtn').onclick=()=>{ui.memoOpen=!ui.memoOpen;drawInput();if(ui.memoOpen)$('memo').focus()};
-$('memo').addEventListener('input',e=>{ui.memo=e.target.value;$('memobtn').className=ui.memo.trim()?'on':''});
+$('memo').addEventListener('input',e=>{ui.memo=e.target.value;markMore()});
+for(const t of['input','change'])$('ab').addEventListener(t,e=>{ui.ab=e.target.value;drawInput()});
 $('memo').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
 $('gps').onchange=e=>{gpsOn=e.target.checked;gpsErr='';pos=null;try{localStorage.setItem(GPS,gpsOn?'1':'0')}catch(_){}drawGps();if(gpsOn){locate();pos?.then(drawGps)}};
 $('gpsclear').onclick=()=>change('Alle Standorte gelöscht',()=>{for(const x of st.tx)delete x.g});
@@ -323,7 +346,7 @@ const D=$('dlg');
 D.addEventListener('close',()=>{ui.sheet=null});
 D.addEventListener('submit',e=>{e.preventDefault();submit()});
 D.addEventListener('input',e=>{e.target.setCustomValidity?.('')});
-D.addEventListener('change',e=>{if(e.target.id==='f-typ')$('f-cat').innerHTML=catOpt(e.target.value)});
+D.addEventListener('change',e=>{if(e.target.id==='f-acc'&&$('f-abbox'))$('f-abbox').hidden=e.target.value!=='c';if(e.target.id==='f-typ')$('f-cat').innerHTML=catOpt(e.target.value)});
 D.addEventListener('click',e=>{
   if(e.target===D){shut();return}
   const b=e.target.closest('button');if(!b)return;const s=ui.sheet;
